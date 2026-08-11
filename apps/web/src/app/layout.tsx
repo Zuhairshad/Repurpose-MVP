@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "@repurpose/ui/styles.css";
 
 export const metadata = {
   title: "Repurpose MVP",

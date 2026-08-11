@@ -1,0 +1,9 @@
+import { formatTimestamp } from "@/components/format";
+import { readProductData } from "@/components/product-data/client.server";
+import { DataUnavailable, Notice, Status } from "@/components/product-ui";
+
+export default async function SecuritySettingsPage() {
+  const result = await readProductData((client) => client.getSecurity());
+  if (!result.ok) return <DataUnavailable />;
+  return <div className="stack"><section className="surface"><div className="surface-header"><div><h2>Account security</h2><p>Authentication controls never expose session or provider tokens.</p></div></div><div className="surface-body stack"><div className="data-row"><div className="row-title"><strong>Multi-factor authentication</strong><span>Add a second step to sign-in.</span></div><Status tone={result.data.mfaEnabled ? "success" : "warning"}>{result.data.mfaEnabled ? "Enabled" : "Not enabled"}</Status><button className="button" type="button">Set up</button></div><Notice tone="warning" title="Provider connection health is separate">Reconnect social accounts from Connections. Workspace password changes never repair provider permissions.</Notice></div></section><section className="surface"><div className="surface-header"><div><h2>Active sessions</h2><p>Revoke devices you no longer recognize.</p></div></div><div className="surface-body flush">{result.data.activeSessions.map((session) => <div className="data-row" key={session.id}><div className="row-title"><strong>{session.device}</strong><span>{session.location}</span></div><Status tone={session.current ? "success" : "neutral"}>{session.current ? "Current session" : "Active"}</Status><div className="row-meta">Seen <span className="mono">{formatTimestamp(session.lastSeenAt)}</span></div><button className="button button-danger" disabled={session.current} type="button">Revoke</button></div>)}</div></section></div>;
+}

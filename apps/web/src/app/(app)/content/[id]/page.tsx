@@ -1,0 +1,13 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatStatus, formatTimestamp, publicationTone } from "@/components/format";
+import { readProductData } from "@/components/product-data/client.server";
+import { DataUnavailable, Notice, PageHeader, ProviderMark, Status } from "@/components/product-ui";
+
+export default async function ContentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const result = await readProductData((client) => client.getContent(id));
+  if (result.ok && !result.data) notFound();
+  const item = result.ok ? result.data : null;
+  return <div className="page-frame"><PageHeader eyebrow="Content detail" title={item?.title ?? "Content"} description={item?.caption ?? "Inspect source metadata and each destination outcome."} actions={<><Link className="button" href="/content">Back</Link><Link className="button button-primary" href={`/content/${id}/publish`}>Prepare publication</Link></>} />{!result.ok || !item ? <DataUnavailable /> : <div className="stack"><section className="surface"><div className="metric-strip"><div className="metric"><strong><Status tone={publicationTone(item.status)}>{formatStatus(item.status)}</Status></strong><span>Overall outcome</span></div><div className="metric"><strong>{formatStatus(item.mediaKind)}</strong><span>Media kind{item.durationSeconds ? ` · ${item.durationSeconds}s` : ""}</span></div><div className="metric"><strong className="mono">{formatTimestamp(item.receivedAt)}</strong><span>Received</span></div></div></section>{item.status === "partial_success" ? <Notice tone="warning" title="Partial success">Successful destinations remain published. Retry only the failed destination after its permission issue is resolved.</Notice> : null}<section className="surface"><div className="surface-header"><div><h2>Destination outcomes</h2><p>Provider work is preserved independently.</p></div></div><div className="surface-body flush"><ul className="identity-list">{item.outcomes.map((outcome) => <li className="identity-row" key={`${outcome.provider}-${outcome.destination}`}><ProviderMark provider={outcome.provider} /><div className="identity-copy"><strong>{outcome.destination}</strong><span>{formatStatus(outcome.provider)}</span></div><div className="identity-health"><Status tone={publicationTone(outcome.status)}>{formatStatus(outcome.status)}</Status><div className="row-meta">{outcome.detail}</div></div>{outcome.canRetry ? <button className="button" disabled type="button">Retry after permission fix</button> : <span className="muted">No action needed</span>}</li>)}</ul></div></section></div>}</div>;
+}
