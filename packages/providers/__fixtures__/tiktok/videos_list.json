@@ -1,0 +1,24 @@
+{
+  "data": {
+    "videos": [
+      {
+        "id": "7412345678901234567",
+        "create_time": 1786447800,
+        "cover_image_url": "https://p16-sign-va.tiktokcdn.com/cover-fixture.jpeg",
+        "share_url": "https://www.tiktok.com/@fixture/video/7412345678901234567",
+        "video_description": "Fixture description",
+        "duration": 15,
+        "height": 1920,
+        "width": 1080,
+        "title": "Fixture title"
+      }
+    ],
+    "cursor": 1786447800000,
+    "has_more": true
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "fixture-video-list"
+  }
+}

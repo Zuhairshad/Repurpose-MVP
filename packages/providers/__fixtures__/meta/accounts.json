@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": "1111111111",
+      "name": "Repurpose Sandbox Page A",
+      "access_token": "PAGE-TOKEN-A-fixture",
+      "category": "Software",
+      "tasks": ["ADVERTISE", "ANALYZE", "CREATE_CONTENT", "MESSAGING", "MODERATE", "MANAGE"],
+      "instagram_business_account": { "id": "17841400000000001" }
+    },
+    {
+      "id": "2222222222",
+      "name": "Page Without IG",
+      "access_token": "PAGE-TOKEN-B-fixture",
+      "category": "Blogger",
+      "tasks": ["CREATE_CONTENT", "MANAGE"]
+    }
+  ]
+}

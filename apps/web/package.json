@@ -21,6 +21,7 @@
     "@repurpose/ui": "workspace:*",
     "@repurpose/providers": "workspace:*",
     "@repurpose/token-vault": "workspace:*",
+    "@repurpose/workers": "workspace:*",
     "@supabase/supabase-js": "^2.46.1",
     "next": "^15.1.3",
     "react": "^19.0.0",

@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "echo skip",
-    "test": "echo skip",
+    "test": "node --import tsx --test src/*.test.ts src/runtime/*.test.ts src/jobs/*.test.ts src/media/*.test.ts",
     "build": "tsc --emitDeclarationOnly --outDir dist",
     "clean": "rm -rf dist .turbo"
   },

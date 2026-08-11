@@ -1,0 +1,9 @@
+{
+  "client_key": "CLIENT-KEY",
+  "event": "post.publish.complete",
+  "create_time": 1786447800,
+  "user_openid": "open-id-fixture-001",
+  "content": {
+    "publish_id": "v_pub_file~v2.123456789"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "direct_post": {
+    "data": {
+      "publish_id": "v_pub_file~v2.123456789"
+    },
+    "error": {
+      "code": "ok",
+      "message": "",
+      "log_id": "fixture-direct-init"
+    }
+  },
+  "upload": {
+    "data": {
+      "publish_id": "v_inbox_file~v2.987654321"
+    },
+    "error": {
+      "code": "ok",
+      "message": "",
+      "log_id": "fixture-upload-init"
+    }
+  }
+}

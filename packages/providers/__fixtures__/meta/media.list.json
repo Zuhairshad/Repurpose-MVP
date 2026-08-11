@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "id": "18000000000000001",
+      "media_type": "VIDEO",
+      "media_url": "https://scontent.example.com/reel-1.mp4?ttl=short",
+      "permalink": "https://www.instagram.com/reel/AAA/",
+      "caption": "First fixture reel",
+      "timestamp": "2026-08-01T12:00:00+0000",
+      "thumbnail_url": "https://scontent.example.com/reel-1-thumb.jpg"
+    },
+    {
+      "id": "18000000000000002",
+      "media_type": "IMAGE",
+      "media_url": "https://scontent.example.com/image-1.jpg?ttl=short",
+      "permalink": "https://www.instagram.com/p/BBB/",
+      "caption": "A photo",
+      "timestamp": "2026-07-30T09:15:00+0000"
+    }
+  ],
+  "paging": {
+    "cursors": { "before": "MAA", "after": "MjU" },
+    "next": "https://graph.facebook.com/v22.0/next-page"
+  }
+}

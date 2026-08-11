@@ -1,0 +1,29 @@
+{
+  "shortLivedToken": {
+    "access_token": "SHORT-USER-TOKEN-fixture",
+    "token_type": "bearer",
+    "expires_in": 3600
+  },
+  "longLivedToken": {
+    "access_token": "LONG-USER-TOKEN-fixture",
+    "token_type": "bearer",
+    "expires_in": 5183944
+  },
+  "authError_badCode": {
+    "error": {
+      "message": "Invalid verification code format.",
+      "type": "OAuthException",
+      "code": 100,
+      "fbtrace_id": "trace-bad-code"
+    }
+  },
+  "authError_expiredToken": {
+    "error": {
+      "message": "Error validating access token: Session has expired.",
+      "type": "OAuthException",
+      "code": 190,
+      "error_subcode": 463,
+      "fbtrace_id": "trace-expired"
+    }
+  }
+}

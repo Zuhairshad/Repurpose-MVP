@@ -1,0 +1,14 @@
+{
+  "data": {
+    "user": {
+      "avatar_url": "https://p16-sign-va.tiktokcdn.com/tos-maliva-avt-fixture.jpeg",
+      "display_name": "Fixture Creator",
+      "open_id": "open-id-fixture-001"
+    }
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "fixture-user-info"
+  }
+}
