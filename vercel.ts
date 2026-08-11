@@ -12,9 +12,12 @@ export const config: VercelConfig = {
   framework: "nextjs",
   regions: ["iad1"],
   crons: [
-    // Session B adds cron entries here via change request:
-    // { path: "/api/cron/publication-reconcile", schedule: "*/5 * * * *" },
-    // { path: "/api/cron/connection-refresh",    schedule: "0 * * * *" },
+    // Session B owns the route handlers at these paths (option a per
+    // accepted request b-vercel-crons: A ships schedules, B ships routes).
+    // Crons only fire on prod; preview/CI are no-op.
+    { path: "/api/cron/publication-reconcile", schedule: "*/5 * * * *" },
+    { path: "/api/cron/connection-refresh",    schedule: "0 * * * *" },
+    { path: "/api/cron/workflow-poll",         schedule: "*/10 * * * *" },
   ],
 };
 
