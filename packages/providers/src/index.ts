@@ -15,6 +15,8 @@ import { PROVIDER_CAPABILITIES } from "@repurpose/contracts";
 
 export * from "./core";
 export * from "./mock";
+export * from "./meta";
+export * from "./oauth";
 
 export function capabilityFor(provider: ProviderId): ProviderCapability {
   return PROVIDER_CAPABILITIES[provider];

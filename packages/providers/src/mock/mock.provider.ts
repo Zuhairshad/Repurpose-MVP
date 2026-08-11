@@ -94,7 +94,7 @@ export function createMockProvider(cfg: MockProviderConfig = {}): Provider {
       ];
     },
 
-    async verifyConnection(_account: ConnectedAccount): Promise<{ ok: true } | { ok: false; error: ErrorEnvelope }> {
+    async verifyConnection(_account: ConnectedAccount, _credential: ProviderCredentialRef): Promise<{ ok: true } | { ok: false; error: ErrorEnvelope }> {
       return { ok: true };
     },
 

@@ -135,7 +135,10 @@ export interface Provider {
   discoverIdentities(
     credential: ProviderCredentialRef,
   ): Promise<readonly DiscoveredIdentity[]>;
-  verifyConnection(account: ConnectedAccount): Promise<{ ok: true } | { ok: false; error: ErrorEnvelope }>;
+  verifyConnection(
+    account: ConnectedAccount,
+    credential: ProviderCredentialRef,
+  ): Promise<{ ok: true } | { ok: false; error: ErrorEnvelope }>;
   revoke(credential: ProviderCredentialRef): Promise<void>;
 
   // Source content

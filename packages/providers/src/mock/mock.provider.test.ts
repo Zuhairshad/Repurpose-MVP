@@ -92,7 +92,14 @@ test("mock.verifyConnection returns ok", async () => {
     lastVerifiedAt: null,
     createdAt: new Date().toISOString(),
   };
-  const r = await p.verifyConnection(account);
+  const cred = await p.completeAuthorization({
+    workspaceId,
+    userId,
+    state: "s",
+    code: "c",
+    redirectUri: "https://app.local/oauth/instagram/callback",
+  });
+  const r = await p.verifyConnection(account, cred);
   assert.equal(r.ok, true);
 });
 
