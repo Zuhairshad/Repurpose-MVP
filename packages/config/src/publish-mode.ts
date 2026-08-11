@@ -48,11 +48,16 @@ export class PublishBlockedError extends Error {
   }
 }
 
-export function assertCanPublish(
+/**
+ * Given a resolved mode, throw PublishBlockedError if the target is not
+ * permitted. Extracted from assertCanPublish so the DB-override path
+ * (assertCanPublishWithDb) can reuse the same allowlist check.
+ */
+export function assertPublishForMode(
   target: DestinationTarget,
+  mode: PublishMode,
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  const mode = getPublishMode(env);
   if (mode === "disabled") {
     throw new PublishBlockedError(
       makeError(
@@ -80,4 +85,11 @@ export function assertCanPublish(
       );
     }
   }
+}
+
+export function assertCanPublish(
+  target: DestinationTarget,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  assertPublishForMode(target, getPublishMode(env), env);
 }

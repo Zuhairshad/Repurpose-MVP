@@ -91,6 +91,9 @@ importers:
       '@repurpose/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@supabase/supabase-js':
+        specifier: ^2.46.1
+        version: 2.112.2
       zod:
         specifier: ^3.23.8
         version: 3.25.76
