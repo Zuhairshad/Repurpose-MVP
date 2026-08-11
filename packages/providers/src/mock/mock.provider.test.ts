@@ -61,6 +61,7 @@ test("mock.publish returns a synthetic providerPostId in published state", async
       createdAt: new Date().toISOString(),
     } as never,
     primaryAsset: null,
+    assetUrl: "https://cdn.local/mock.mp4",
     destination: dest,
     idempotencyKey: "idem-1",
   });

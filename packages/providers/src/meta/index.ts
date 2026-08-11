@@ -3,3 +3,9 @@ export type { CreateMetaProviderConfig, MetaCredentialAugmentations } from "./pr
 export { META_DEFAULT_SCOPES } from "./config";
 export type { MetaAppConfig, MetaScope } from "./config";
 export { META_ALLOW_HOSTNAMES, META_GRAPH_VERSION, MetaResponseError } from "./http";
+export {
+  verifyMetaSignature,
+  parseMetaPayload,
+  metaVerifyChallenge,
+  type MetaWebhookPayload,
+} from "./webhooks";

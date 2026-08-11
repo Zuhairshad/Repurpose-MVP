@@ -121,7 +121,8 @@ export function createMockProvider(cfg: MockProviderConfig = {}): Provider {
       /* mock accepts any destination */
     },
 
-    async initializePublication(_input: PublicationInitInput): Promise<PublicationInitResult> {
+    async initializePublication(input: PublicationInitInput): Promise<PublicationInitResult> {
+      void input.assetUrl; // accepted, ignored in mock
       return { containerId: `mock-container-${nextId()}`, requiresUpload: false };
     },
 

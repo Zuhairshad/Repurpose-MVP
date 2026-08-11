@@ -1,0 +1,74 @@
+import type { PublicationId } from "@repurpose/contracts";
+
+import type { JobHandler, JobRequest } from "../runtime/envelope";
+import { publicationMachine } from "../runtime/state-machine";
+import type { JobDependencies } from "./ports";
+
+/**
+ * For publications sitting in `processing` or `scheduled`, ask the provider
+ * for the current status and finalize (or leave for another pass). Guarantees
+ * "no double post" by never re-calling publish here — status polling only.
+ */
+export function makePublicationReconcileHandler(
+  deps: JobDependencies,
+): JobHandler<"publication.reconcile"> {
+  return async (
+    req: JobRequest<"publication.reconcile">,
+  ) => {
+    const publicationId = req.payload.publicationId as PublicationId;
+    const pub = await deps.publications.get(publicationId);
+    if (!pub) return { outcome: "succeeded" as const };
+    if (
+      pub.state !== "processing" &&
+      pub.state !== "scheduled" &&
+      pub.state !== "uploading"
+    ) {
+      return { outcome: "succeeded" as const };
+    }
+
+    const containerId = await deps.publications.getContainerId(pub.id);
+    if (!containerId) return { outcome: "succeeded" as const };
+
+    const wf = await deps.workflows.get(pub.workflowId);
+    if (!wf) return { outcome: "succeeded" as const };
+    const destination = wf.destinations.find(
+      (d) => d.connectedAccountId === pub.connectedAccountId,
+    );
+    if (!destination) return { outcome: "succeeded" as const };
+
+    const provider = deps.providers[destination.provider];
+    if (!provider) return { outcome: "succeeded" as const };
+
+    const credential = await deps.accounts.getCredential(pub.connectedAccountId);
+    if (!credential) return { outcome: "succeeded" as const };
+
+    const status = await provider.getPublicationStatus(credential, containerId);
+
+    if (status.state === "published") {
+      if (publicationMachine.canTransition(pub.state, "published")) {
+        await deps.publications.updateState({
+          id: pub.id,
+          expected: pub.state,
+          next: "published",
+          providerPostId: status.providerPostId,
+          publishedAt: deps.clock().toISOString(),
+        });
+      }
+      return { outcome: "succeeded" as const };
+    }
+
+    if (status.state === "failed") {
+      if (publicationMachine.canTransition(pub.state, "failed")) {
+        await deps.publications.updateState({
+          id: pub.id,
+          expected: pub.state,
+          next: "failed",
+          lastError: status.error,
+        });
+      }
+      return { outcome: "succeeded" as const };
+    }
+
+    return { outcome: "retry" as const, retryAfterSeconds: 60 };
+  };
+}

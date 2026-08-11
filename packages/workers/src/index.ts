@@ -13,5 +13,6 @@
  * before hitting a provider client from @repurpose/providers.
  */
 export * from "./runtime";
+export * from "./jobs";
 
 export const WORKERS_PACKAGE_MARKER = "session-b-owns-this" as const;

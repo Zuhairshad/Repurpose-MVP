@@ -79,8 +79,18 @@ export interface PublicationInitInput {
   credential: ProviderCredentialRef;
   source: SourceContent;
   primaryAsset: MediaAsset | null;
+  /**
+   * Publicly-accessible HTTPS URL of `primaryAsset`. The worker signs the
+   * storage-facade URL just before calling `initializePublication` — provider
+   * adapters never touch storage directly. Meta/TikTok both require a URL they
+   * can fetch from their own servers, so `null` is only valid for direct-upload
+   * flows (currently unused; CP6 TikTok upload will use a different code path).
+   */
+  assetUrl: string | null;
   destination: DestinationSettings;
   idempotencyKey: string;
+  /** Rendered caption per template — providers apply verbatim. */
+  caption?: string | null;
 }
 
 export interface PublicationInitResult {

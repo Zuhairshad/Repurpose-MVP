@@ -1,0 +1,202 @@
+import type { PublicationId } from "@repurpose/contracts";
+import { makeError, type ErrorEnvelope } from "@repurpose/contracts";
+
+import type { JobHandler, JobRequest } from "../runtime/envelope";
+import { publicationMachine } from "../runtime/state-machine";
+import { idempotencyKey } from "../runtime/idempotency";
+import type { JobDependencies } from "./ports";
+
+/**
+ * Dispatches a Publication: loads workflow + connected account, resolves the
+ * credential, signs an HTTPS asset URL, calls the provider's initialize +
+ * publish flow, and records the attempt.
+ *
+ * PUBLISH_MODE gating happens inside the provider adapter (see
+ * `meta/provider.ts`'s `publishGate`) — we never bypass it here.
+ */
+export function makePublicationDispatchHandler(
+  deps: JobDependencies,
+): JobHandler<"publication.dispatch"> {
+  return async (
+    req: JobRequest<"publication.dispatch">,
+  ) => {
+    const publicationId = req.payload.publicationId as PublicationId;
+    const pub = await deps.publications.get(publicationId);
+    if (!pub) return fail("not_found", `publication ${publicationId} not found`);
+
+    if (pub.state === "published" || pub.state === "failed" || pub.state === "cancelled") {
+      return { outcome: "succeeded" as const };
+    }
+
+    const wf = await deps.workflows.get(pub.workflowId);
+    if (!wf) return fail("not_found", `workflow ${pub.workflowId} not found`);
+
+    const destination = wf.destinations.find(
+      (d) => d.connectedAccountId === pub.connectedAccountId,
+    );
+    if (!destination) {
+      return fail("invalid_input", "no destination for connected account");
+    }
+
+    const account = await deps.accounts.get(pub.connectedAccountId);
+    if (!account) return fail("not_found", "connected account not found");
+
+    const provider = deps.providers[destination.provider];
+    if (!provider) return fail("not_implemented", `no adapter for ${destination.provider}`);
+
+    const credential = await deps.accounts.getCredential(pub.connectedAccountId);
+    if (!credential) return fail("connection_needs_reauth", "no credential for account");
+
+    const source = await deps.sources.get(pub.sourceContentId);
+    if (!source) return fail("not_found", `source ${pub.sourceContentId} not found`);
+
+    const primaryAsset = source.primaryAssetId
+      ? await deps.assets.get(source.primaryAssetId)
+      : null;
+
+    let assetUrl: string | null = null;
+    if (primaryAsset) {
+      const signed = await deps.signer.signAssetUrl({
+        workspaceId: pub.workspaceId,
+        storageKey: primaryAsset.storageKey,
+        ttlSeconds: 60 * 15,
+      });
+      assetUrl = signed.url;
+    }
+
+    const idem = idempotencyKey({
+      sourceContentId: pub.sourceContentId,
+      workflowId: pub.workflowId,
+      destinationAccountId: pub.connectedAccountId,
+      variantHash: primaryAsset?.checksum ?? "none",
+      intent: "publish",
+    });
+    const claimed = await deps.attempts.claim({
+      publicationId: pub.id,
+      attemptNo: pub.attempts + 1,
+      idempotencyKey: idem,
+      startedAt: deps.clock().toISOString(),
+    });
+    if (!claimed) {
+      // Another worker already owns this attempt — safe skip.
+      return { outcome: "succeeded" as const };
+    }
+
+    try {
+      // Reuse an existing container if a prior attempt got that far.
+      let containerId = await deps.publications.getContainerId(pub.id);
+      if (!containerId) {
+        // Move pending -> uploading (or processing when no upload needed).
+        if (publicationMachine.canTransition(pub.state, "uploading")) {
+          await deps.publications.updateState({
+            id: pub.id,
+            expected: pub.state,
+            next: "uploading",
+          });
+        }
+        const init = await provider.initializePublication({
+          workspaceId: pub.workspaceId,
+          credential,
+          source,
+          primaryAsset,
+          assetUrl,
+          destination: destination.settings,
+          idempotencyKey: idem,
+          caption: source.caption ?? null,
+        });
+        containerId = init.containerId;
+        await deps.publications.setContainerId({ id: pub.id, containerId });
+      }
+
+      // Transition to processing before publish.
+      const before = await deps.publications.get(pub.id);
+      if (before && publicationMachine.canTransition(before.state, "processing")) {
+        await deps.publications.updateState({
+          id: pub.id,
+          expected: before.state,
+          next: "processing",
+        });
+      }
+
+      const result = await provider.publish({
+        workspaceId: pub.workspaceId,
+        credential,
+        containerId,
+        destination: destination.settings,
+        idempotencyKey: idem,
+      });
+
+      if (result.state === "published") {
+        await deps.publications.updateState({
+          id: pub.id,
+          expected: "processing",
+          next: "published",
+          providerPostId: result.providerPostId,
+          publishedAt: deps.clock().toISOString(),
+          incrementAttempts: true,
+        });
+        await deps.attempts.markOutcome({
+          idempotencyKey: idem,
+          finishedAt: deps.clock().toISOString(),
+          outcome: "succeeded",
+        });
+        return { outcome: "succeeded" as const };
+      }
+
+      // Still processing on the provider — reconcile job will finalize.
+      await deps.attempts.markOutcome({
+        idempotencyKey: idem,
+        finishedAt: deps.clock().toISOString(),
+        outcome: "retry",
+      });
+      return { outcome: "retry" as const, retryAfterSeconds: 30 };
+    } catch (err) {
+      const envelope = toEnvelope(err);
+      const retriable = isRetriable(envelope);
+      if (!retriable) {
+        await deps.publications.updateState({
+          id: pub.id,
+          expected: pub.state,
+          next: "failed",
+          lastError: envelope,
+          incrementAttempts: true,
+        });
+      }
+      await deps.attempts.markOutcome({
+        idempotencyKey: idem,
+        finishedAt: deps.clock().toISOString(),
+        outcome: retriable ? "retry" : "failed",
+        error: envelope,
+      });
+      return retriable
+        ? { outcome: "retry" as const, retryAfterSeconds: 60, error: envelope }
+        : { outcome: "failed" as const, error: envelope };
+    }
+  };
+}
+
+function fail(
+  code:
+    | "not_found"
+    | "invalid_input"
+    | "not_implemented"
+    | "connection_needs_reauth",
+  message: string,
+) {
+  const contractCode =
+    code === "invalid_input" ? "validation_failed" : code;
+  return {
+    outcome: "failed" as const,
+    error: { code: contractCode, message },
+  };
+}
+
+function toEnvelope(err: unknown): ErrorEnvelope {
+  const e = err as Error & { envelope?: ErrorEnvelope };
+  if (e?.envelope?.code) return e.envelope;
+  return makeError("provider_error", e?.message ?? "unknown error");
+}
+
+function isRetriable(env: ErrorEnvelope): boolean {
+  return env.retryable === true || env.code === "rate_limited";
+}

@@ -1,0 +1,11 @@
+{
+  "id": "18000000000000001",
+  "media_type": "VIDEO",
+  "media_url": "https://scontent.example.com/reel-1.mp4?ttl=short-refreshed",
+  "permalink": "https://www.instagram.com/reel/AAA/",
+  "caption": "First fixture reel",
+  "timestamp": "2026-08-01T12:00:00+0000",
+  "thumbnail_url": "https://scontent.example.com/reel-1-thumb.jpg",
+  "username": "fixture_creator",
+  "is_shared_to_feed": true
+}
