@@ -3,6 +3,7 @@
   "globalEnv": [
     "NODE_ENV",
     "PUBLISH_MODE",
+    "PRODUCT_DATA_SOURCE",
     "SANDBOX_ALLOWLIST_HANDLES",
     "APP_VERSION"
   ],

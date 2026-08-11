@@ -60,7 +60,7 @@ jobs:
           version: latest
       - run: pnpm install --frozen-lockfile
 
-      - name: Start local Supabase and apply migrations 0001–0004
+      - name: Start local Supabase and apply all checked-in migrations
         id: supabase
         run: |
           set -euo pipefail

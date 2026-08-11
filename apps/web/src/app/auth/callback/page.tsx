@@ -1,3 +1,4 @@
+import { getProductDataSource } from "@repurpose/config";
 import Link from "next/link";
 
 const callbackStates = {
@@ -9,7 +10,7 @@ const callbackStates = {
 
 export default async function CallbackPage({ searchParams }: { searchParams: Promise<{ state?: string }> }) {
   const { state } = await searchParams;
-  const mockEnabled = process.env.PRODUCT_DATA_SOURCE === "mock" && process.env.NODE_ENV !== "production";
+  const mockEnabled = getProductDataSource() === "mock";
   const key = mockEnabled && (state === "success" || state === "cancelled" || state === "invalid") ? state : "waiting";
   const current = callbackStates[key];
   return (

@@ -43,7 +43,7 @@ export async function GET(
     const identity = requireIdentity(await getSessionIdentity(user));
     const p = providerFor(provider);
     const url = new URL(req.url);
-    const returnTo = url.searchParams.get("returnTo") ?? "/settings/connections";
+    const returnTo = url.searchParams.get("returnTo") ?? "/connections";
     const result = await p.startAuthorization({
       workspaceId: identity.workspaceId,
       userId: identity.userId,

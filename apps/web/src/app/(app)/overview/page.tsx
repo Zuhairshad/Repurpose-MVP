@@ -1,3 +1,4 @@
+import { getProductDataSource } from "@repurpose/config";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { formatStatus, formatTimestamp, connectionTone, publicationTone, workflowTone } from "@/components/format";
@@ -8,7 +9,7 @@ const operationalStates = new Set<OperationalStateName>(["empty", "no-source", "
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ state?: string }> }) {
   const { state } = await searchParams;
-  const mockState = process.env.PRODUCT_DATA_SOURCE === "mock" && state && operationalStates.has(state as OperationalStateName) ? state as OperationalStateName : null;
+  const mockState = getProductDataSource() === "mock" && state && operationalStates.has(state as OperationalStateName) ? state as OperationalStateName : null;
   const result = await readProductData(async (client) => {
     const [connections, workflows, content, schedule, activity] = await Promise.all([
       client.listConnections(),

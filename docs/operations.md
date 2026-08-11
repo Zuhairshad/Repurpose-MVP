@@ -22,12 +22,14 @@ vercel deploy --prod              # production (Session A only)
 
 `vercel.ts` is the single source of truth for build command, cron entries, and framework. Modify only via Session A change requests.
 
-Required env for a production deploy: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_VAULT_KEY`, `TOKEN_VAULT_KEY_VERSION`, `PUBLISH_MODE`, `APP_VERSION`.
+Base production env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_VAULT_KEY`, `TOKEN_VAULT_KEY_VERSION`, `PUBLISH_MODE`, `APP_VERSION`, and server-only `PRODUCT_DATA_SOURCE=api`.
+
+Provider/worker routes additionally require the exact server-only values used by code: `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI_INSTAGRAM`, `META_REDIRECT_URI_FACEBOOK`, `META_WEBHOOK_VERIFY_TOKEN`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_OAUTH_REDIRECT_URL`, `APP_URL`, `CRON_SECRET`, and `MEDIA_STORAGE_BUCKET`. Production automation remains fail-closed until the worker-runtime schema/config requests are implemented and these values are provisioned. Never expose them through `NEXT_PUBLIC_*` variables.
 
 ## Database
 
 - Migrations live in `packages/db/migrations/NNNN_*.sql`.
-- Applied locally via `supabase db reset` (uses `supabase/config.toml`).
+- No `supabase/config.toml` is committed. CI initializes a temporary local Supabase project, copies every checked-in migration into it, and starts the stack before the RLS suites. Reproduce that job only with the Supabase CLI installed and Docker running.
 - Production migrations run through Supabase's migration pipeline (Session A responsibility).
 - Never edit an applied migration; add a new one.
 
@@ -43,9 +45,9 @@ Each migration is forward-only. Rollbacks are additive migrations that reverse t
 
 Every rollback also requires a matching audit event and a coordination post.
 
-## Queues + cron
+## Outbox + cron
 
-- Vercel Queues consumed by handlers under `apps/web/src/app/api/queue/` (owned by Session B).
+- The current queue fallback is a Postgres outbox drained to authenticated handlers under `apps/web/src/app/api/queue/`. Native Vercel Queues are not installed or configured.
 - Cron entries declared in `vercel.ts` and handled under `apps/web/src/app/api/cron/`.
 - Every job records observability state into the `jobs` table with the `JobEnvelope` contract.
 

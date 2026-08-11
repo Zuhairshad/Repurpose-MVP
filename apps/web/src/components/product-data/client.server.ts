@@ -1,10 +1,7 @@
+import { getProductDataSource } from "@repurpose/config";
 import type { ProductDataClient, ProductResult } from "./types";
 
-const productDataSource = process.env.PRODUCT_DATA_SOURCE ?? "api";
-
-if (productDataSource === "mock" && process.env.NODE_ENV === "production") {
-  throw new Error("PRODUCT_DATA_SOURCE=mock is forbidden in production.");
-}
+const productDataSource = getProductDataSource();
 
 class ProductApiUnavailableError extends Error {
   constructor() {
@@ -38,15 +35,9 @@ class HttpProductDataClient implements ProductDataClient {
 }
 
 export async function getProductDataClient(): Promise<ProductDataClient> {
-  if (productDataSource !== "api" && productDataSource !== "mock") {
-    throw new Error(`Unsupported PRODUCT_DATA_SOURCE: ${productDataSource}`);
-  }
   if (productDataSource === "mock") {
-    if (process.env.NODE_ENV !== "production") {
-      const { MockProductDataClient } = await import("./mock-client.server");
-      return new MockProductDataClient();
-    }
-    throw new Error("PRODUCT_DATA_SOURCE=mock is forbidden in production.");
+    const { MockProductDataClient } = await import("./mock-client.server");
+    return new MockProductDataClient();
   }
   return new HttpProductDataClient();
 }

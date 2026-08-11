@@ -80,3 +80,22 @@ Values below reflect the `PROVIDER_CAPABILITIES` matrix in `@repurpose/contracts
 | Insights / analytics | VERIFIED_WITH_REVIEW_OR_PERMISSION (`instagram_manage_insights`) | VERIFIED_WITH_REVIEW_OR_PERMISSION (`read_insights`) | REQUIRES_CONFIRMATION (Research/Analytics API tiered) |
 | Comment moderation | VERIFIED_WITH_REVIEW_OR_PERMISSION | VERIFIED_WITH_REVIEW_OR_PERMISSION | NOT_AVAILABLE_VIA_OFFICIAL_API |
 | DM automation | PARTNER_OR_PRIVATE_ACCESS_POSSIBLE (Messenger platform tiers) | PARTNER_OR_PRIVATE_ACCESS_POSSIBLE | NOT_AVAILABLE_VIA_OFFICIAL_API |
+
+## Platform automation threat model
+
+Protect OAuth client secrets and codes, sealed vault references and key material, connected-account identities, workspace media/captions, outbound publish authority, provider post IDs, webhook/queue/cron credentials, and audit/outbox/dead-letter metadata. Trust boundaries include browser-to-application, provider OAuth/webhook ingress, service-role Postgres, queue/cron ingress, short-lived storage URLs, provider HTTPS APIs, and argv-only media subprocesses.
+
+Required controls:
+
+- Bind single-use OAuth state to workspace, user, provider, redirect URI, and expiry; reject replay, expired state, and wrong identities.
+- Never log or persist tokens, codes, signatures, signed URLs, raw webhook bodies, provider response bodies, or temporary media URLs. Persist constrained normalized fields and hashes only.
+- Restrict media fetching to HTTPS port 443, resolve every redirect, reject private/link-local/loopback/metadata ranges, and cap redirects, bytes, dimensions, decoded workload, and wall time.
+- Invoke `ffprobe`/`ffmpeg` with fixed executables and argv arrays, never a shell; provide child processes a minimal environment.
+- Verify webhook signatures over exact raw bytes before parsing, discard raw bytes, deduplicate deliveries, and require atomic delivery/outbox plus completion/follow-up persistence.
+- Authenticate queue and cron ingress, validate strict job envelopes, resolve workspace/account relationships server-side, use deterministic idempotency keys, bound retries, and dead-letter terminal work.
+- Gate every provider mutation through the publish-mode kill switch. Reconcile ambiguous provider work instead of blindly repeating a create call.
+- Apply both local burst protection and a distributed atomic provider/account limiter before horizontally scaled live publishing.
+
+Residual live-readiness blockers are tracked in `PROJECT_STATE.md`: atomic worker/webhook/source RPC migrations, durable publish intent, distributed rate-limit authority, production media runtime/binding, TikTok consent/audit configuration, real Supabase RLS execution, provider app review/audit, and sandbox smoke tests.
+
+Incident response starts by disabling publishing and draining affected work. Revoke grants and vault references, rotate affected secrets, retain only redacted hashes/IDs for investigation, reconcile ambiguous provider operations before retry, patch and verify the failing boundary, then restore sandbox mode before any live-mode decision.

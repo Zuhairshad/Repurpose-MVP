@@ -2,18 +2,18 @@
 
 ## Runtime
 
-- **Web / API** — Next.js 16 App Router on Vercel (Fluid Compute, Node 24 LTS).
+- **Web / API** — Next.js 15.5.23 App Router on Vercel (Fluid Compute, Node 24 from `.nvmrc`; package engines permit Node 22.11+).
 - **DB / Auth** — Supabase Postgres + Supabase Auth. Multi-tenant via `workspace_id` JWT claim + RLS.
-- **Queue** — Vercel Queues (durable, at-least-once). Job envelope defined in `@repurpose/contracts` (`JobEnvelope<TName, TPayload>`).
+- **Queue** — Postgres outbox drained through authenticated Vercel Functions. Native Vercel Queues are not configured. Job envelopes are defined in `@repurpose/contracts` (`JobEnvelope<TName, TPayload>`).
 - **Scheduler** — Vercel Cron entries declared in `vercel.ts`.
-- **Media** — Supabase Storage for source + transformed assets; Vercel Sandbox (or Vercel Function with ffmpeg-static) for transforms. Owned by Session B.
+- **Media** — Supabase Storage abstractions plus deterministic host-binary transforms in local development. Production media execution fails closed until a supported Sandbox/function runtime and binding schema are configured.
 - **Secrets** — provider tokens in `@repurpose/token-vault` (AES-256-GCM), rows in `secret_material`; never in `connections` or logs.
 
 ## Packages
 
 | Package | Owner | Purpose |
 |---|---|---|
-| `@repurpose/contracts` | A | Versioned shared types (`v1`, currently `v1.1`) |
+| `@repurpose/contracts` | A | Versioned shared types (`CONTRACTS_VERSION` currently reports `v1`; additive coordination revisions are tracked separately) |
 | `@repurpose/config` | A | Env validation, `PUBLISH_MODE`, `assertCanPublish`, DB-backed override |
 | `@repurpose/db` | A | Supabase clients, migrations, RLS helpers, `quotas` |
 | `@repurpose/auth` | A | Session identity, workspace guards |
@@ -26,10 +26,11 @@
 
 ## Contract flow
 
-1. UI (`apps/web`, C) calls Route Handler → returns `ApiResult<T>` via `withApi()`.
-2. Route Handler uses `@repurpose/auth` guards, then either reads via `@repurpose/db` (RLS-scoped user client) or enqueues a job via `@repurpose/workers`.
-3. Worker (B) reads/writes with service client + token-vault; publish paths go through `assertCanPublishWithDb` (checks env + `platform_flags.publish_mode`).
-4. Provider adapter (B) hits the official Meta or TikTok API. Every module doing network I/O must co-locate an `assertCanPublish[WithDb]` call; enforced by `scripts/lint-publish-gate.ts`.
+1. Product UI (`apps/web`, C) is complete behind a `ProductDataClient` boundary. API mode currently returns an explicit unavailable state because shared `/api/product/**` read-model contracts and handlers have not landed; development mock mode is server-only and rejected in production.
+2. Implemented API Route Handlers return `ApiResult<T>` via `withApi()`.
+3. Route Handler uses `@repurpose/auth` guards, then either reads via `@repurpose/db` (RLS-scoped user client) or enqueues a job via `@repurpose/workers`.
+4. Worker (B) reads/writes with service client + token-vault; publish paths go through `assertCanPublishWithDb` (checks env + `platform_flags.publish_mode`).
+5. Provider adapter (B) hits the official Meta or TikTok API. Every module doing network I/O must co-locate an `assertCanPublish[WithDb]` call; enforced by `scripts/lint-publish-gate.ts`.
 
 ## Tenancy
 

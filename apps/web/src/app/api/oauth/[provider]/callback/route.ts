@@ -14,8 +14,8 @@ export const dynamic = "force-dynamic";
  * (single-use), exchange the code for a long-lived token, seal it in the vault,
  * and upsert a `connected_accounts` row keyed by (workspace, provider, external_id).
  *
- * On success: 302 → `/settings/connections?connected=<accountId>&provider=<id>`.
- * On failure: 302 → `/settings/connections?error=<code>` (no raw provider text).
+ * On success: 302 → `/connections?connected=<accountId>&provider=<id>`.
+ * On failure: 302 → `/connections?error=<code>` (no raw provider text).
  */
 export async function GET(
   req: NextRequest,
@@ -89,7 +89,7 @@ export async function GET(
       return redirectWithError(req, "persist_failed");
     }
     const accountId = row.id as ConnectedAccountId;
-    const next = new URL("/settings/connections", req.url);
+    const next = new URL("/connections", req.url);
     next.searchParams.set("connected", accountId);
     next.searchParams.set("provider", provider);
     return NextResponse.redirect(next, { status: 302 });
@@ -103,7 +103,7 @@ export async function GET(
 }
 
 function redirectWithError(req: NextRequest, code: string): NextResponse {
-  const next = new URL("/settings/connections", req.url);
+  const next = new URL("/connections", req.url);
   next.searchParams.set("error", code);
   return NextResponse.redirect(next, { status: 302 });
 }
