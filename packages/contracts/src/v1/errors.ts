@@ -9,6 +9,7 @@ export type ErrorCode =
   | "connection_needs_reauth"
   | "publish_disabled"
   | "publish_not_allowlisted"
+  | "quota_exceeded"
   | "internal_error"
   | "not_implemented";
 

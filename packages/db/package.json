@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "echo skip",
-    "test": "echo skip",
+    "test": "node --import tsx --test src/*.test.ts",
     "build": "tsc --emitDeclarationOnly --outDir dist",
     "migrate:local": "supabase db reset --local",
     "clean": "rm -rf dist .turbo"

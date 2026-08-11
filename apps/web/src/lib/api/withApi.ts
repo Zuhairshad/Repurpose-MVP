@@ -26,6 +26,7 @@ function statusFor(envelope: ErrorEnvelope): number {
     case "forbidden":
     case "publish_disabled":
     case "publish_not_allowlisted":
+    case "quota_exceeded":
       return 403;
     case "not_found":
       return 404;
