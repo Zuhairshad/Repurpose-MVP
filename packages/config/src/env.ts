@@ -11,6 +11,7 @@ const CoreSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   TOKEN_VAULT_KEY: z.string().regex(/^[0-9a-f]{64}$/i).optional(),
+  TOKEN_VAULT_KEY_VERSION: z.coerce.number().int().positive().default(1),
   VERCEL_ENV: z.enum(["development", "preview", "production"]).optional(),
   CI: z.string().optional(),
 });

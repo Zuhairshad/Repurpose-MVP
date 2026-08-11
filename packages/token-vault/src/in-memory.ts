@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { loadKey, seal, open, type Sealed } from "./aes-gcm";
 import {
+  type PutOptions,
   type StoredSecret,
   type TokenVault,
   type VaultRef,
   VaultRefNotFoundError,
+  VaultRefreshLockBusyError,
 } from "./interface";
 
 interface Record {
@@ -13,21 +15,31 @@ interface Record {
 }
 
 /**
- * Ephemeral in-process vault backed by AES-256-GCM.
- * Session A ships this default so B can build against the TokenVault interface today;
- * the production Supabase-backed vault lands in a later gate.
+ * Ephemeral in-process vault backed by AES-256-GCM. Used for unit tests only.
+ * Production callers must use the Supabase-backed vault from ./supabase.ts.
  */
-export function createInMemoryVault(keyHex: string): TokenVault {
+export function createInMemoryVault(
+  keyHex: string,
+  keyVersion = 1,
+): TokenVault {
   const key = loadKey(keyHex);
   const store = new Map<VaultRef, Record>();
+  const locks = new Set<VaultRef>();
 
   return {
-    async put(secret) {
+    async put(secret, opts: PutOptions) {
       const ref = randomUUID() as VaultRef;
       const now = new Date().toISOString();
       store.set(ref, {
         sealed: seal(key, secret),
-        meta: { ref, createdAt: now, rotatedAt: null, version: 1 },
+        meta: {
+          ref,
+          workspaceId: opts.workspaceId,
+          createdAt: now,
+          rotatedAt: null,
+          version: 1,
+          keyVersion,
+        },
       });
       return { ...store.get(ref)!.meta };
     },
@@ -44,11 +56,21 @@ export function createInMemoryVault(keyHex: string): TokenVault {
         ...r.meta,
         rotatedAt: new Date().toISOString(),
         version: r.meta.version + 1,
+        keyVersion,
       };
       return { ...r.meta };
     },
     async revoke(ref) {
       store.delete(ref);
+    },
+    async withRefreshLock(ref, fn) {
+      if (locks.has(ref)) throw new VaultRefreshLockBusyError(ref);
+      locks.add(ref);
+      try {
+        return await fn();
+      } finally {
+        locks.delete(ref);
+      }
     },
   };
 }
