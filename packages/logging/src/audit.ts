@@ -11,6 +11,9 @@ export type AuditAction =
   | "workflow.deleted"
   | "publication.enqueued"
   | "publication.cancelled"
+  | "publication.skipped"
+  | "publication.reconciled"
+  | "webhook.rejected"
   | "admin.publish_mode_changed"
   | "admin.impersonation_started"
   | "admin.impersonation_ended";
