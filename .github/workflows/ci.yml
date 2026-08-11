@@ -25,6 +25,75 @@ jobs:
       - run: pnpm turbo run test
       - run: pnpm turbo run build
 
+  publish-gate-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint publish gate coverage under packages/providers
+        run: node --import tsx scripts/lint-publish-gate.ts
+
+  supabase-integration:
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH_MODE: disabled
+      TOKEN_VAULT_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      TOKEN_VAULT_KEY_VERSION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start local Supabase and apply migrations 0001–0004
+        id: supabase
+        run: |
+          set -euo pipefail
+          supabase init --workdir . --with-vscode-settings false >/dev/null 2>&1 || true
+          mkdir -p supabase/migrations
+          cp packages/db/migrations/*.sql supabase/migrations/
+          supabase start --exclude=studio,inbucket,imgproxy,edge-runtime,logflare,vector
+          echo "SUPABASE_URL=$(supabase status --output json | jq -r '.API_URL')" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_KEY=$(supabase status --output json | jq -r '.ANON_KEY')" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$(supabase status --output json | jq -r '.SERVICE_ROLE_KEY')" >> "$GITHUB_ENV"
+
+      - name: Bootstrap TEST_WORKSPACE_ID for vault roundtrip
+        run: |
+          set -euo pipefail
+          WS=$(uuidgen)
+          echo "TEST_WORKSPACE_ID=$WS" >> "$GITHUB_ENV"
+          curl -sS -X POST "$SUPABASE_URL/rest/v1/workspaces" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            -d "{\"id\":\"$WS\",\"name\":\"ci\",\"slug\":\"ci-$RANDOM\"}"
+
+      - name: Run RLS + IDOR + vault integration suites
+        run: |
+          pnpm --filter @repurpose/auth test
+          pnpm --filter @repurpose/db test
+          pnpm --filter @repurpose/token-vault test
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup || true
+
   ownership-guard:
     runs-on: ubuntu-latest
     if: startsWith(github.head_ref, 'agent/')
@@ -57,6 +126,7 @@ jobs:
           ^packages/token-vault/
           ^packages/logging/
           ^docs/
+          ^scripts/
           EOF
           )
 
