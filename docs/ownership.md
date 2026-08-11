@@ -10,7 +10,13 @@ Three parallel sessions collaborate on this repo. This document is the source of
 | B | `agent/platform` | Provider adapters, OAuth, webhooks, workers, scheduler |
 | C | `agent/product` | Design system, application UI, mocks, browser tests |
 
-Each branch has its own git worktree so agents never edit the same checkout. See README for the worktree paths.
+Each branch has its own git worktree so agents never edit the same checkout. The two agent worktrees are nested under `.worktrees/` in the main checkout:
+
+- `/Users/shad/Repurpose MVP/`                     (main)
+- `/Users/shad/Repurpose MVP/.worktrees/platform/` (agent/platform)
+- `/Users/shad/Repurpose MVP/.worktrees/product/`  (agent/product)
+
+`.worktrees/` is gitignored. The metadata lives in `.git/worktrees/` and is shared across all three checkouts.
 
 ## Ownership manifest
 

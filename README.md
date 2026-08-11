@@ -14,6 +14,12 @@ This repository is developed by three parallel agent sessions coordinated via gi
 | B — Platform & Automation | `agent/platform` | Provider adapters, OAuth, webhooks, ingestion, workers, scheduler |
 | C — Product UI & Verification | `agent/product` | Design system, application UI, mocks, accessibility, browser tests |
 
+Agent worktrees are nested under `.worktrees/` in this checkout (gitignored) so everything lives in one folder:
+
+- `./`                     — main (Session A)
+- `./.worktrees/platform/` — agent/platform (Session B)
+- `./.worktrees/product/`  — agent/product (Session C)
+
 See `docs/ownership.md` for the ownership manifest and the request/response protocol between sessions. Live coordination happens on a shared board under `$GIT_COMMON_DIR/coordination/` (not tracked; visible from every worktree).
 
 ## Getting started

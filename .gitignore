@@ -31,3 +31,6 @@ test-results
 
 # generated
 packages/db/src/generated
+
+# nested worktrees
+.worktrees/
