@@ -171,6 +171,35 @@ test("dispatch prefers the publication-specific transformed asset", async () => 
   assert.equal(signedStorageKey, "media/transformed.mp4");
 });
 
+test("dispatch forwards the rendered caption to both provider phases", async () => {
+  const rows = new Map<PublicationId, Publication>([[
+    facebookPublicationId,
+    publication(facebookPublicationId, facebookAccountId),
+  ]]);
+  const base = dependencies(rows, new Map());
+  const mock = createMockProvider({ id: "facebook" });
+  const captions: Array<string | null | undefined> = [];
+  const provider: Provider = {
+    ...mock,
+    async initializePublication(input) {
+      captions.push(input.caption);
+      return mock.initializePublication(input);
+    },
+    async publish(input) {
+      captions.push(input.caption);
+      return mock.publish(input);
+    },
+  };
+
+  const result = await makePublicationDispatchHandler({
+    ...base,
+    providers: { facebook: provider },
+  })(request(facebookPublicationId, "caption-forwarding"));
+
+  assert.equal(result.outcome, "succeeded");
+  assert.deepEqual(captions, [source.caption, source.caption]);
+});
+
 function dependencies(
   rows: Map<PublicationId, Publication>,
   containers: Map<PublicationId, string>,

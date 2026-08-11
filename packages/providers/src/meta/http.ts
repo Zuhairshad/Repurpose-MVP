@@ -7,12 +7,14 @@ import { normalizeProviderError, retryAfterSeconds } from "../core/errors";
  * from `@repurpose/config` so the SSRF allowlist + private-IP block + redirect
  * hop re-validation apply uniformly. Callers never touch `fetch` directly.
  *
- * Both `graph.facebook.com` (all versioned API calls) and `www.facebook.com`
- * (the authorize dialog) are on the allowlist; nothing else is reachable.
+ * `graph.facebook.com` serves versioned API calls, `www.facebook.com` serves
+ * the authorization dialog, and Meta's Reels API returns a hosted-upload URL
+ * on `rupload.facebook.com`. Nothing else is reachable.
  */
 
 export const META_ALLOW_HOSTNAMES = [
   "graph.facebook.com",
+  "rupload.facebook.com",
   "www.facebook.com",
 ] as const;
 
@@ -84,6 +86,16 @@ export async function graphPostForm<T>(
     body: form,
     headers: { "content-type": "application/x-www-form-urlencoded" },
   });
+  return interpret<T>(res);
+}
+
+/** POST with an explicit header-only payload (used by Meta hosted uploads). */
+export async function graphPostHeaders<T>(
+  client: HttpClient,
+  url: string | URL,
+  headers: Readonly<Record<string, string>>,
+): Promise<T> {
+  const res = await client(url, { method: "POST", headers });
   return interpret<T>(res);
 }
 

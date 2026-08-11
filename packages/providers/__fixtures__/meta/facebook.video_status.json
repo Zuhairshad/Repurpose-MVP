@@ -1,0 +1,10 @@
+{
+  "id": "724627979033843",
+  "status": {
+    "video_status": "processing",
+    "processing_progress": 0,
+    "uploading_phase": { "status": "complete" },
+    "processing_phase": { "status": "not_started" },
+    "publishing_phase": { "status": "not_started" }
+  }
+}

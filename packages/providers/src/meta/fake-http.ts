@@ -19,16 +19,26 @@ export interface FakeMetaRoute {
 
 export interface FakeMetaHttp {
   http: HttpClient;
-  calls: Array<{ method: string; url: string }>;
+  calls: Array<{
+    method: string;
+    url: string;
+    headers: Readonly<Record<string, string>>;
+    body: string | null;
+  }>;
 }
 
 export function createFakeMetaHttp(routes: readonly FakeMetaRoute[]): FakeMetaHttp {
-  const calls: Array<{ method: string; url: string }> = [];
+  const calls: FakeMetaHttp["calls"] = [];
   const http: HttpClient = async (input, init) => {
     const urlStr = typeof input === "string" ? input : input.toString();
     const url = new URL(urlStr);
     const method = (init?.method ?? "GET").toUpperCase();
-    calls.push({ method, url: urlStr });
+    calls.push({
+      method,
+      url: urlStr,
+      headers: recordHeaders(init?.headers),
+      body: init?.body === undefined || init.body === null ? null : String(init.body),
+    });
 
     const match = routes.find((r) => {
       if ((r.method ?? "GET").toUpperCase() !== method) return false;
@@ -53,4 +63,32 @@ export function createFakeMetaHttp(routes: readonly FakeMetaRoute[]): FakeMetaHt
     });
   };
   return { http, calls };
+}
+
+function recordHeaders(value: unknown): Readonly<Record<string, string>> {
+  if (!value || typeof value !== "object") return {};
+  const recorded: Record<string, string> = {};
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      if (Array.isArray(entry) && typeof entry[0] === "string") {
+        recorded[entry[0].toLowerCase()] = String(entry[1]);
+      }
+    }
+    return recorded;
+  }
+  const forEach = Reflect.get(value, "forEach");
+  if (typeof forEach === "function") {
+    Reflect.apply(forEach, value, [
+      (headerValue: unknown, headerName: unknown) => {
+        if (typeof headerName === "string") {
+          recorded[headerName.toLowerCase()] = String(headerValue);
+        }
+      },
+    ]);
+    return recorded;
+  }
+  for (const [name, headerValue] of Object.entries(value)) {
+    if (headerValue !== undefined) recorded[name.toLowerCase()] = String(headerValue);
+  }
+  return recorded;
 }

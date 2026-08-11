@@ -171,6 +171,7 @@ export function makePublicationDispatchHandler(
         containerId,
         destination: destination.settings,
         idempotencyKey: idem,
+        caption: source.caption ?? null,
       });
 
       if (result.state === "published") {

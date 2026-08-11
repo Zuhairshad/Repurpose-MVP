@@ -43,6 +43,13 @@ import {
   postFirstComment as postFirstCommentApi,
   type MetaContainer,
 } from "./publisher";
+import {
+  finishFacebookReel,
+  getFacebookVideoStatus,
+  initializeFacebookReel,
+  publishFacebookFeedPost,
+  publishFacebookFeedVideo,
+} from "./facebook.publisher";
 import { fetchMediaDetail, listUserMedia } from "./source";
 import { parseMetaPayload, verifyMetaSignature } from "./webhooks";
 import { META_DEFAULT_SCOPES, type MetaAppConfig, type MetaScope } from "./config";
@@ -66,10 +73,9 @@ import {
  *   - facebook: every Page the user manages
  *   - instagram: every Page that has an `instagram_business_account`
  *
- * CP1 scope = OAuth surface only: start / complete / describeGrantedScopes /
- * discoverIdentities / verifyConnection / revoke. Publication + source +
- * webhook methods throw `not_implemented` until CP2 wires the real Graph API
- * publishing flow.
+ * Credentials contain the sealed Meta user token. Facebook Page tokens are
+ * selected from `/me/accounts` for the exact destination Page and live only
+ * for the duration of a provider operation.
  */
 export interface CreateMetaProviderConfig {
   provider: Extract<ProviderId, "instagram" | "facebook">;
@@ -344,13 +350,80 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
         if (d.publishAs === "reel" && !cap.supportsReels) {
           throw asError(makeError("validation_failed", "reels not supported"));
         }
+      } else {
+        const d = destination as { provider: "facebook"; publishAs?: string; pageId?: string };
+        if (d.publishAs !== "feed" && d.publishAs !== "reel") {
+          throw asError(makeError("validation_failed", "unsupported Facebook publish target"));
+        }
+        if (!d.pageId?.trim()) {
+          throw asError(makeError("validation_failed", "Facebook destination requires pageId"));
+        }
       }
     },
 
     async initializePublication(input: PublicationInitInput): Promise<PublicationInitResult> {
       if (provider === "facebook") {
-        // FB Reels via video_reels start-phase arrives with CP5.
-        throw asError(notImplemented("initializePublication[facebook]"));
+        publishGate({ provider, handle: input.credential.handle });
+        const destination = facebookDestination(input.destination);
+        validateFacebookInput(input, destination);
+        try {
+          const pageAccessToken = await resolveFacebookPageAccessToken(
+            input.credential,
+            destination.pageId,
+          );
+          const description = input.caption ?? undefined;
+          if (destination.publishAs === "reel") {
+            const reel = await initializeFacebookReel({
+              http,
+              pageId: destination.pageId,
+              pageAccessToken,
+              videoUrl: requiredAssetUrl(input, "Facebook Reel"),
+            });
+            return {
+              containerId: encodeFacebookContainer({
+                kind: "reel",
+                pageId: destination.pageId,
+                resourceId: reel.videoId,
+              }),
+              requiresUpload: false,
+            };
+          }
+          if (input.primaryAsset?.kind === "video") {
+            const video = await publishFacebookFeedVideo({
+              http,
+              pageId: destination.pageId,
+              pageAccessToken,
+              videoUrl: requiredAssetUrl(input, "Facebook feed video"),
+              description,
+            });
+            return {
+              containerId: encodeFacebookContainer({
+                kind: "video",
+                pageId: destination.pageId,
+                resourceId: video.id,
+              }),
+              requiresUpload: false,
+            };
+          }
+          const post = await publishFacebookFeedPost({
+            http,
+            pageId: destination.pageId,
+            pageAccessToken,
+            message: description,
+            link: input.assetUrl ?? undefined,
+          });
+          return {
+            containerId: encodeFacebookContainer({
+              kind: "post",
+              pageId: destination.pageId,
+              resourceId: post.id,
+            }),
+            requiresUpload: false,
+          };
+        } catch (err) {
+          if (hasEnvelope(err)) throw err;
+          throw asError(envelopeFrom(err));
+        }
       }
       publishGate({ provider, handle: input.credential.handle });
       if (!input.assetUrl) {
@@ -410,7 +483,48 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
 
     async publish(input: PublicationPublishInput): Promise<PublicationPublishResult> {
       if (provider === "facebook") {
-        throw asError(notImplemented("publish[facebook]"));
+        publishGate({ provider, handle: input.credential.handle });
+        const destination = facebookDestination(input.destination);
+        const container = decodeFacebookContainer(input.containerId);
+        if (container.pageId !== destination.pageId) {
+          throw asError(
+            makeError("validation_failed", "Facebook container Page does not match destination"),
+          );
+        }
+        if (destination.publishAs === "reel" && container.kind !== "reel") {
+          throw asError(makeError("validation_failed", "Facebook Reel container kind mismatch"));
+        }
+        if (destination.publishAs === "feed" && container.kind === "reel") {
+          throw asError(makeError("validation_failed", "Facebook feed container kind mismatch"));
+        }
+        if (container.kind === "post") {
+          return { providerPostId: container.resourceId, state: "published" };
+        }
+        if (container.kind === "video") {
+          // /{page-id}/videos already accepted and started publishing the
+          // hosted video during initialization. Reconciliation observes its
+          // processing state without issuing a duplicate POST.
+          return { providerPostId: null, state: "processing" };
+        }
+        try {
+          const pageAccessToken = await resolveFacebookPageAccessToken(
+            input.credential,
+            destination.pageId,
+          );
+          await finishFacebookReel({
+            http,
+            pageId: destination.pageId,
+            pageAccessToken,
+            videoId: container.resourceId,
+            description: input.caption ?? undefined,
+          });
+          // Meta's finish response means assembly/encoding has started, not
+          // that the Reel is visible. Reconciliation checks the video status.
+          return { providerPostId: null, state: "processing" };
+        } catch (err) {
+          if (hasEnvelope(err)) throw err;
+          throw asError(envelopeFrom(err));
+        }
       }
       publishGate({ provider, handle: input.credential.handle });
       try {
@@ -466,6 +580,71 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
     },
 
     async getPublicationStatus(credential, containerOrPostId): Promise<PublicationStatusResult> {
+      if (provider === "facebook") {
+        let container: FacebookContainerRef;
+        try {
+          container = decodeFacebookContainer(containerOrPostId);
+        } catch (err) {
+          return {
+            providerPostId: null,
+            state: "failed",
+            error: makeError(
+              "validation_failed",
+              err instanceof Error ? err.message : "invalid Facebook publication container",
+            ),
+          };
+        }
+        if (container.kind === "post") {
+          return { providerPostId: container.resourceId, state: "published", error: null };
+        }
+        try {
+          const pageAccessToken = await resolveFacebookPageAccessToken(
+            credential,
+            container.pageId,
+          );
+          const status = await getFacebookVideoStatus({
+            http,
+            videoId: container.resourceId,
+            pageAccessToken,
+          });
+          const phases = [
+            status.status?.uploading_phase?.status,
+            status.status?.processing_phase?.status,
+            status.status?.publishing_phase?.status,
+          ].map((value) => value?.toLowerCase());
+          const videoStatus = status.status?.video_status?.toLowerCase();
+          if (
+            videoStatus === "error" ||
+            videoStatus === "failed" ||
+            phases.includes("error") ||
+            phases.includes("failed")
+          ) {
+            return {
+              providerPostId: null,
+              state: "failed",
+              error: makeError("provider_error", "Facebook video processing failed"),
+            };
+          }
+          if (
+            videoStatus === "ready" ||
+            videoStatus === "published" ||
+            status.status?.publishing_phase?.status?.toLowerCase() === "complete"
+          ) {
+            return {
+              providerPostId: container.resourceId,
+              state: "published",
+              error: null,
+            };
+          }
+          return { providerPostId: null, state: "processing", error: null };
+        } catch (err) {
+          return {
+            providerPostId: null,
+            state: "failed",
+            error: hasEnvelope(err) ? err.envelope : envelopeFrom(err),
+          };
+        }
+      }
       try {
         const token = await cfg.vault.get(credential.vaultRef);
         const status = await getContainerStatus({
@@ -519,6 +698,114 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
       userMessage: "This provider action is not available yet.",
     });
   }
+
+  async function resolveFacebookPageAccessToken(
+    credential: ProviderCredentialRef,
+    pageId: string,
+  ): Promise<string> {
+    const userAccessToken = await cfg.vault.get(credential.vaultRef);
+    const pages = await fetchPagesWithInstagram(http, userAccessToken);
+    const page = pages.find((candidate) => candidate.id === pageId);
+    if (!page?.access_token) {
+      throw asError(
+        makeError("forbidden", "Facebook Page is not managed by the connected identity", {
+          userMessage: "Reconnect Facebook with access to the selected Page.",
+          fields: { pageId: "Select a Page managed by this Facebook connection." },
+        }),
+      );
+    }
+    return page.access_token;
+  }
+}
+
+interface FacebookContainerRef {
+  kind: "reel" | "video" | "post";
+  pageId: string;
+  resourceId: string;
+}
+
+function facebookDestination(destination: PublicationInitInput["destination"]): {
+  provider: "facebook";
+  publishAs: "feed" | "reel";
+  pageId: string;
+} {
+  if (
+    destination.provider !== "facebook" ||
+    (destination.publishAs !== "feed" && destination.publishAs !== "reel") ||
+    typeof destination.pageId !== "string" ||
+    !destination.pageId.trim()
+  ) {
+    throw asError(makeError("validation_failed", "invalid Facebook destination"));
+  }
+  return destination;
+}
+
+function validateFacebookInput(
+  input: PublicationInitInput,
+  destination: ReturnType<typeof facebookDestination>,
+): void {
+  if (destination.publishAs === "reel") {
+    if (input.primaryAsset?.kind !== "video" || !input.assetUrl) {
+      throw asError(
+        makeError("validation_failed", "Facebook Reels require a hosted video asset"),
+      );
+    }
+    return;
+  }
+  if (input.primaryAsset?.kind === "video" && !input.assetUrl) {
+    throw asError(
+      makeError("validation_failed", "Facebook feed videos require a hosted video asset"),
+    );
+  }
+  if (!input.caption?.trim() && !input.assetUrl) {
+    throw asError(
+      makeError("validation_failed", "Facebook feed posts require text or a hosted asset"),
+    );
+  }
+}
+
+function requiredAssetUrl(input: PublicationInitInput, target: string): string {
+  if (!input.assetUrl) {
+    throw asError(makeError("validation_failed", `${target} requires a hosted media asset`));
+  }
+  return input.assetUrl;
+}
+
+function encodeFacebookContainer(input: FacebookContainerRef): string {
+  return [
+    "facebook",
+    input.kind,
+    encodeURIComponent(input.pageId),
+    encodeURIComponent(input.resourceId),
+  ].join(":");
+}
+
+function decodeFacebookContainer(value: string): FacebookContainerRef {
+  const [provider, kind, encodedPageId, encodedResourceId, ...extra] = value.split(":");
+  if (
+    provider !== "facebook" ||
+    (kind !== "reel" && kind !== "video" && kind !== "post") ||
+    !encodedPageId ||
+    !encodedResourceId ||
+    extra.length > 0
+  ) {
+    throw asError(makeError("validation_failed", "invalid Facebook publication container"));
+  }
+  try {
+    return {
+      kind,
+      pageId: decodeURIComponent(encodedPageId),
+      resourceId: decodeURIComponent(encodedResourceId),
+    };
+  } catch {
+    throw asError(makeError("validation_failed", "invalid Facebook publication container"));
+  }
+}
+
+function hasEnvelope(err: unknown): err is Error & { envelope: ErrorEnvelope } {
+  if (!err || typeof err !== "object") return false;
+  const envelope = Reflect.get(err, "envelope");
+  return Boolean(envelope && typeof envelope === "object");
 }
 
 function asError(envelope: ErrorEnvelope): Error & { envelope: ErrorEnvelope } {

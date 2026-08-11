@@ -104,6 +104,8 @@ export interface PublicationPublishInput {
   containerId: string;
   destination: DestinationSettings;
   idempotencyKey: string;
+  /** Rendered caption needed by providers that apply text at finalization. */
+  caption?: string | null;
 }
 
 export interface PublicationPublishResult {
