@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { PageHeader } from "@/components/product-ui";
+import { CloudProviderLogo, PageHeader, ProviderLogo } from "@/components/product-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,7 @@ export default function BackupsPage() {
                 <div className="provider-grid" role="listbox" aria-label="Backup sources">
                   {socialSources.map((source) => (
                     <button aria-pressed="false" className="provider-tile" key={source.id} type="button">
-                      <span className={`tile-mark provider-mark provider-${source.id}`}>{source.mark}</span>
+                      <span className={`tile-mark provider-mark provider-${source.id}`}><ProviderLogo provider={source.id as "instagram" | "facebook" | "tiktok"} /></span>
                       <span className="tile-copy">
                         <strong>{source.label}</strong>
                         <span>{source.description}</span>
@@ -72,7 +72,7 @@ export default function BackupsPage() {
                       title="Not yet configured"
                       type="button"
                     >
-                      <span className="tile-mark">{destination.mark}</span>
+                      <span className="tile-mark cloud-provider-mark"><CloudProviderLogo provider={destination.id as "google-drive" | "dropbox" | "s3"} /></span>
                       <span className="tile-copy">
                         <strong>{destination.label}</strong>
                         <span>{destination.description}</span>

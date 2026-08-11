@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Icon, type IconName } from "./icons";
-import { Notice, RouteDiagram } from "./product-ui";
+import { Notice, ProviderLogo, RouteDiagram } from "./product-ui";
 import { getWorkflowConflict, type WorkflowAction, type WorkflowDestination } from "./workflow-validation";
 
 type Mode = "automatic" | "scheduled";
@@ -214,7 +214,7 @@ export function WorkflowBuilder({ initialName = "" }: { initialName?: string }) 
                 title={disabled && !provider.available ? "Not yet available" : disabled ? "Cannot use as both source and destination" : undefined}
                 type="button"
               >
-                <span className={`tile-mark provider-mark provider-${provider.id === "instagram" || provider.id === "facebook" || provider.id === "tiktok" ? provider.id : ""}`}>{provider.mark}</span>
+                <span className={`tile-mark provider-mark provider-${provider.id === "instagram" || provider.id === "facebook" || provider.id === "tiktok" ? provider.id : ""}`}>{provider.id === "instagram" || provider.id === "facebook" || provider.id === "tiktok" ? <ProviderLogo provider={provider.id} /> : provider.mark}</span>
                 <span className="tile-copy">
                   <strong>{provider.label}</strong>
                   <span>{provider.available ? provider.handle : "Not yet available"}</span>

@@ -1,0 +1,15 @@
+<svg width="211" height="164" viewBox="0 0 211 164" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="211" height="164" rx="12" fill="#19233B"/>
+<rect width="117" height="6.00001" rx="3" transform="matrix(1 8.08496e-08 9.45303e-08 -1 37 72)" fill="#364361"/>
+<rect width="136" height="6.00001" rx="3.00001" transform="matrix(1 8.74228e-08 8.74228e-08 -1 37 36)" fill="#364361"/>
+<rect width="86" height="6.00001" rx="3" transform="matrix(1 8.08496e-08 9.45303e-08 -1 37 54)" fill="#364361"/>
+<rect x="16" y="95" width="180" height="44" rx="9" fill="url(#paint0_linear_0_2653)"/>
+<rect x="19" y="98" width="174" height="38" rx="6" fill="#2B3347"/>
+<line x1="37.25" y1="105" x2="37.25" y2="128" stroke="white" stroke-opacity="0.6" stroke-width="0.5"/>
+<defs>
+<linearGradient id="paint0_linear_0_2653" x1="16" y1="117" x2="196" y2="117" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF165D"/>
+<stop offset="0.603768" stop-color="#33F3ED"/>
+</linearGradient>
+</defs>
+</svg>

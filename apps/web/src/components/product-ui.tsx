@@ -108,9 +108,55 @@ export function OperationalState({ state }: { state: OperationalStateName }) {
   );
 }
 
-export function ProviderMark({ provider }: { provider: "instagram" | "facebook" | "tiktok" }) {
-  const label = provider === "instagram" ? "IG" : provider === "facebook" ? "FB" : "TT";
-  return <span aria-label={provider} className={`provider-mark provider-${provider}`}>{label}</span>;
+export type SocialProvider = "instagram" | "facebook" | "tiktok";
+
+export function ProviderLogo({ provider, size = 20 }: { provider: SocialProvider; size?: number }) {
+  return (
+    <svg aria-hidden="true" className="provider-logo" height={size} viewBox="0 0 24 24" width={size}>
+      {provider === "instagram" ? (
+        <>
+          <defs><linearGradient id="instagram-logo-gradient" x1="0" x2="1" y1="1" y2="0"><stop offset="0" stopColor="#feda75" /><stop offset="0.45" stopColor="#d62976" /><stop offset="1" stopColor="#4f5bd5" /></linearGradient></defs>
+          <rect fill="url(#instagram-logo-gradient)" height="20" rx="5.5" width="20" x="2" y="2" />
+          <circle cx="12" cy="12" fill="none" r="4.25" stroke="#fff" strokeWidth="1.8" />
+          <circle cx="17.4" cy="6.7" fill="#fff" r="1.15" />
+        </>
+      ) : provider === "facebook" ? (
+        <path d="M21 12.07C21 7.06 16.97 3 12 3S3 7.06 3 12.07c0 4.52 3.29 8.27 7.59 8.93v-6.32H8.9v-2.61h1.69v-1.99c0-1.68.99-2.61 2.53-2.61.73 0 1.49.13 1.49.13v1.65h-.84c-.83 0-1.09.52-1.09 1.05v1.77h1.86l-.3 2.61h-1.56V21c4.3-.66 7.59-4.41 7.59-8.93Z" fill="#1877F2" />
+      ) : (
+        <path d="M15.3 3h2.86c.14 1.7.92 3.1 2.84 3.98v2.86a8.2 8.2 0 0 1-2.82-.9v5.54A5.5 5.5 0 1 1 13 9.15v2.94a2.7 2.7 0 1 0 2.48 2.39V3h-.18Z" fill="#111" />
+      )}
+    </svg>
+  );
+}
+
+export function ProviderMark({ provider }: { provider: SocialProvider }) {
+  return <span aria-label={provider} className={`provider-mark provider-${provider}`}><ProviderLogo provider={provider} /></span>;
+}
+
+export type CloudProvider = "google-drive" | "dropbox" | "s3";
+
+export function CloudProviderLogo({ provider, size = 22 }: { provider: CloudProvider; size?: number }) {
+  return (
+    <svg aria-hidden="true" className="provider-logo" height={size} viewBox="0 0 32 24" width={size * 1.33}>
+      {provider === "google-drive" ? (
+        <>
+          <path d="M10 2h7l10 17h-7L10 2Z" fill="#0F9D58" />
+          <path d="M10 2 3 14l3.5 6 7-12L10 2Z" fill="#4285F4" />
+          <path d="m6.5 20 3.5-6h17l-3.5 6h-17Z" fill="#F4B400" />
+        </>
+      ) : provider === "dropbox" ? (
+        <>
+          <path d="m8 3 8 5-5 4-8-5 5-4Zm16 0-8 5 5 4 8-5-5-4ZM8 13l8 5 8-5 5 5-13 8L3 18l5-5Z" fill="#0061FF" />
+          <path d="m11 21 5 3 5-3-5-2-5 2Z" fill="#0061FF" />
+        </>
+      ) : (
+        <>
+          <path d="M5 7.5 16 3l11 4.5v9L16 21 5 16.5v-9Z" fill="#F8991D" />
+          <path d="M5 7.5 16 12l11-4.5M16 12v9" fill="none" stroke="#fff" strokeLinejoin="round" strokeWidth="1.4" />
+        </>
+      )}
+    </svg>
+  );
 }
 
 export function RouteDiagram({ source, destinations }: { source: string; destinations: readonly string[] }) {

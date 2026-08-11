@@ -1,77 +1,53 @@
 import Link from "next/link";
 import { getPublishMode } from "@repurpose/config";
-import { CONTRACTS_VERSION } from "@repurpose/contracts";
 import { Icon } from "@/components/icons";
+import { CalendarMockup, MarketingFooter, MarketingHeader, MarketingSectionHeading, MiniFaq, ProviderBadge, StatusMockup, WorkflowMockup } from "@/components/marketing-site";
+import { faqItems } from "@/components/marketing-config";
+
+export const metadata = { title: "Arcpost — Publish once. Reach every platform.", description: "A clear, secure way to route content from TikTok, Instagram, and Facebook to the destinations you own.", alternates: { canonical: "/" }, openGraph: { title: "Arcpost — Publish once. Reach every platform.", description: "Connect official accounts, build dependable workflows, and see every outcome." } };
+
+const benefits = [
+  ["workflows", "Republish automatically", "Detect eligible source content and send it through a route you can understand."],
+  ["calendar", "Schedule your library", "Turn existing content into a deliberate publishing queue with visible time slots."],
+  ["arrowRight", "Build once, publish everywhere", "Choose exact accounts, media rules, and destination-specific outcomes."],
+  ["backup", "Keep content backed up", "Send private originals to a selected Drive or Dropbox destination."],
+  ["clips", "Make clips from long-form video", "Set precise in and out points with a keyboard-friendly editor."],
+  ["activity", "See every post in one calendar", "Know what is queued, processing, published, or waiting for attention."],
+] as const;
+
+const audience = [
+  ["Creators", "Turn every upload into a distribution habit.", "Keep your attention on making the next thing while Arcpost handles the route you already defined.", "✦"],
+  ["Social teams", "Give every client a calmer publishing queue.", "Name the account, destination, permission, and next action without stitching together five tools.", "↗"],
+  ["Agencies", "Make repeatable systems for repeatable work.", "Separate workspaces, roles, limits, and activity so every client route stays accountable.", "◌"],
+] as const;
 
 export default function HomePage() {
   const mode = getPublishMode();
-  return (
-    <div className="landing-shell">
-      <header className="landing-nav">
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">RP</span>
-          Repurpose
-        </div>
-        <nav aria-label="Primary">
-          <Link className="landing-nav-link" href="/overview">Product</Link>
-          <Link className="landing-nav-link" href="/api/health">Status</Link>
-          <Link className="button button-primary" href="/overview">Open workspace</Link>
-        </nav>
-      </header>
+  return <div className="marketing-site"><MarketingHeader /><main>
+    <section className="marketing-hero marketing-hero-redesign"><div className="marketing-hero-copy"><span className="marketing-eyebrow"><i className="eyebrow-dot" /> Content routing for thoughtful teams</span><h1>Publish once.<br /><em>Reach every platform.</em></h1><p>Arcpost gives your content a clear route from source to destination. Connect official accounts, build safe workflows, and keep every outcome visible across TikTok, Instagram, and Facebook.</p><div className="marketing-hero-actions"><Link className="button button-primary button-large" href="/auth/sign-up">Start free <Icon name="arrowRight" width="17" /></Link><Link className="marketing-text-cta" href="/how-it-works">See how it works <Icon name="arrowRight" width="16" /></Link></div><div className="marketing-reassurance"><span><Icon name="check" width="15" /> No social passwords</span><span><Icon name="check" width="15" /> OAuth-based connections</span><span><Icon name="check" width="15" /> Publishing disabled by default</span></div></div><div className="marketing-hero-visual marketing-hero-video-wrap"><video aria-label="Arcpost route animation showing content moving from Instagram to Facebook and TikTok" autoPlay className="marketing-hero-video" loop muted playsInline poster="/marketing/arcpost-route-poster.jpg" preload="metadata"><source src="/marketing/arcpost-route.mp4" type="video/mp4" /></video><div className="marketing-hero-video-fallback" /></div></section>
 
-      <main className="landing-main">
-        <section className="landing-hero">
-          <span className="eyebrow">Control room for social publishing</span>
-          <h1>One source. Many destinations. Nothing published without your say-so.</h1>
-          <p>
-            Repurpose routes a single source identity to validated destinations across the platforms you actually use.
-            Every publish is server-gated, every account scope is capability-checked, and drafts stay safe even when
-            the network is loud.
-          </p>
-          <div className="button-row">
-            <Link className="button button-primary" href="/overview">Enter the workspace</Link>
-            <Link className="button" href="/workflows/new">Build a workflow</Link>
-          </div>
-          <p className="landing-meta">
-            <span>Publish mode: <strong>{mode}</strong></span>
-            <span aria-hidden="true">·</span>
-            <span>Contracts: <strong>{CONTRACTS_VERSION}</strong></span>
-          </p>
-        </section>
+    <section className="marketing-proof marketing-proof-redesign"><span className="marketing-proof-label">The places your content already lives</span><div className="marketing-proof-logos"><ProviderBadge provider="tiktok" label="TikTok" /><ProviderBadge provider="instagram" label="Instagram" /><ProviderBadge provider="facebook" label="Facebook" /><ProviderBadge provider="google-drive" label="Google Drive" /><ProviderBadge provider="dropbox" label="Dropbox" /><span className="proof-more">More integrations, capability-checked</span></div></section>
 
-        <section className="landing-features" aria-label="Highlights">
-          {features.map((feature) => (
-            <article className="landing-feature" key={feature.title}>
-              <div className="landing-feature-badge" aria-hidden="true"><Icon name={feature.icon} width="20" /></div>
-              <h2>{feature.title}</h2>
-              <p>{feature.body}</p>
-            </article>
-          ))}
-        </section>
-      </main>
+    <section className="marketing-metric-band"><div><strong>3</strong><span>core social networks<br />in the MVP route model</span></div><div><strong>1</strong><span>clear source-to-destination<br />workflow to maintain</span></div><div><strong>0</strong><span>social passwords<br />requested from your team</span></div><div className="metric-band-cta"><span>Built for clarity before scale.</span><Link className="marketing-text-cta" href="/features">Explore the product <Icon name="arrowRight" width="15" /></Link></div></section>
 
-      <footer className="landing-footer">
-        <span>© {new Date().getFullYear()} Repurpose</span>
-        <span className="muted">Publishing is disabled in this environment unless server-confirmed.</span>
-      </footer>
-    </div>
-  );
+    <section className="marketing-editorial-intro"><span className="marketing-eyebrow">The calm behind the content</span><h2>More distribution.<br /><em>Less tab switching.</em></h2><p>The best workflows make the next action obvious. Arcpost keeps setup, safety, and outcomes in the same frame.</p></section>
+
+    <section className="marketing-feature-panel"><div className="marketing-feature-panel-copy"><span className="marketing-eyebrow">01 / Automated workflows</span><h2>One useful idea should not need three uploads.</h2><p>Connect a source, name the destinations, and let the route do the repetitive work. Every account remains visible, with the capability checks that make publishing safe.</p><Link className="marketing-text-cta" href="/features#workflow">See automated workflows <Icon name="arrowRight" width="16" /></Link></div><div className="marketing-feature-panel-visual"><WorkflowMockup /></div></section>
+
+    <section className="marketing-split-stories"><article><div className="story-card-copy"><span className="marketing-eyebrow">02 / Existing content</span><h2>Your backlog deserves a publishing plan.</h2><p>Give older content a timezone, a slot, and a next action. Scheduling stays deliberate instead of disappearing into a spreadsheet.</p><Link className="marketing-text-cta" href="/features#calendar">See scheduling <Icon name="arrowRight" width="15" /></Link></div><CalendarMockup /></article><article><div className="story-card-copy"><span className="marketing-eyebrow">03 / Unified status</span><h2>Know what happened at every destination.</h2><p>Queued, processing, published, failed, and permission-limited states stay separate so one platform never hides another.</p><Link className="marketing-text-cta" href="/features#status">See every outcome <Icon name="arrowRight" width="15" /></Link></div><StatusMockup /></article></section>
+
+    <section className="marketing-asset-feature"><div className="marketing-asset-feature-copy"><span className="marketing-eyebrow">04 / Keep the original safe</span><h2>Backups should feel like a first-class workflow.</h2><p>Send source media to a private destination, keep the asset record, and make retention and folder choices visible before anything runs.</p><Link className="marketing-text-cta" href="/backups">Explore backups <Icon name="arrowRight" width="15" /></Link></div><div className="marketing-asset-frame"><img alt="Arcpost backup workflow visual" src="/marketing/tokbackup/dont-wait-section.svg" /></div></section>
+
+    <section className="marketing-section marketing-benefits marketing-benefits-redesign"><MarketingSectionHeading eyebrow="A route for the work around publishing" title="Everything your content needs after you hit publish." body="Arcpost brings routing, scheduling, status, backups, clips, and account health into one deliberate workspace." /><div className="benefit-grid">{benefits.map(([icon, title, body]) => <article className="benefit-card" key={title}><span className="benefit-icon"><Icon name={icon} width="21" /></span><h3>{title}</h3><p>{body}</p><span className="benefit-arrow"><Icon name="arrowRight" width="15" /></span></article>)}</div></section>
+
+    <section className="marketing-audience"><MarketingSectionHeading eyebrow="Made for repeatable work" title="A better operating layer for every kind of team." /><div className="marketing-audience-grid">{audience.map(([title, heading, body, mark]) => <article key={title}><span className="audience-mark">{mark}</span><span className="marketing-eyebrow">{title}</span><h3>{heading}</h3><p>{body}</p><Link className="marketing-text-cta" href="/how-it-works">See how it works <Icon name="arrowRight" width="14" /></Link></article>)}</div></section>
+
+    <section className="marketing-visual-pair"><div><span className="marketing-eyebrow">Creator-ready visuals</span><h2>Real product surfaces, not empty mockups.</h2><img alt="Arcpost analytics product surface" src="/marketing/tokbackup/real-time-analysis.svg" /></div><div><span className="marketing-eyebrow">Built for teams</span><h2>One system, different working styles.</h2><img alt="Arcpost team workflow product surface" src="/marketing/tokbackup/manager-panel.svg" /></div></section>
+
+    <section className="marketing-trust marketing-trust-redesign"><div className="trust-intro"><span className="marketing-eyebrow">Security without the theater</span><h2>Your accounts stay yours.</h2><p>Arcpost is designed around a simple boundary: authorize provider accounts directly, keep tokens server-side, and make permission changes visible.</p><Link className="marketing-text-cta" href="/features#security">Read the safety model <Icon name="arrowRight" width="15" /></Link></div><div className="trust-quote"><span>“</span><p>Good routing is not about hiding complexity. It is about putting the right detail in front of the right person at the right moment.</p><small>ARCPOST PRINCIPLE / 001</small></div></section>
+
+    <section className="marketing-faq-section"><MarketingSectionHeading eyebrow="Questions, answered plainly" title="Before you connect an account." body="No inflated promises. Just the product behavior and setup requirements that matter." /><MiniFaq items={faqItems.slice(0, 6)} /><Link className="marketing-text-cta faq-more" href="/features">Explore all product details <Icon name="arrowRight" width="15" /></Link></section>
+
+    <section className="marketing-final-cta marketing-final-cta-redesign"><span className="marketing-eyebrow">A clearer way to publish</span><h2>Give every piece of content<br /><em>a route worth following.</em></h2><p>Start with a safe workspace. Add real provider access when your accounts and approvals are ready.</p><Link className="button button-primary button-large" href="/auth/sign-up">Start free <Icon name="arrowRight" width="17" /></Link><small>Publishing mode: {mode}. No outbound posts leave this environment until server-confirmed.</small></section>
+  </main><MarketingFooter /></div>;
 }
-
-const features = [
-  {
-    icon: "workflows" as const,
-    title: "Routing you can reason about",
-    body: "Every workflow makes its source, destinations, action, schedule, and safety controls explicit — nothing is inferred.",
-  },
-  {
-    icon: "connections" as const,
-    title: "Capability-checked destinations",
-    body: "Instagram, Facebook, and TikTok integrations validate account scope and media compatibility before anything is queued.",
-  },
-  {
-    icon: "admin" as const,
-    title: "Safety on by default",
-    body: "A server-side publish mode gates every outbound call. Draft and validate freely; live publishing only ships when it should.",
-  },
-];

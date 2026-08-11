@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ClipsEditor } from "./clips-editor";
 import { Icon } from "./icons";
+import { ProviderLogo } from "./product-ui";
 import type { ClipView } from "./product-data/types";
 
 interface SourceVideoOption {
@@ -159,7 +160,7 @@ export function ClipsPicker({ sources, initialClip }: { sources: readonly Source
                     onClick={() => toggleDestination(destination.id)}
                     type="button"
                   >
-                    <span className={`tile-mark provider-mark provider-${destination.id}`}>{destination.mark}</span>
+                    <span className={`tile-mark provider-mark provider-${destination.id}`}><ProviderLogo provider={destination.id} /></span>
                     <span className="tile-copy">
                       <strong>{destination.label}</strong>
                       <span>{destination.handle}</span>
