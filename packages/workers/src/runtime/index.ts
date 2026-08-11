@@ -3,4 +3,7 @@ export * from "./state-machine";
 export * from "./idempotency";
 export * from "./retry";
 export * from "./outbox";
+export * from "./outbox.postgres";
 export * from "./envelope";
+export * from "./schedule";
+export * from "./postgres-client";

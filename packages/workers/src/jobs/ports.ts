@@ -12,6 +12,7 @@ import type {
   SourceContentId,
   Workflow,
   WorkflowId,
+  WorkspaceId,
 } from "@repurpose/contracts";
 import type { Provider, ProviderCredentialRef } from "@repurpose/providers";
 
@@ -65,6 +66,7 @@ export interface PublicationAttemptRepo {
    * safe skip).
    */
   claim(input: {
+    workspaceId: WorkspaceId;
     publicationId: PublicationId;
     attemptNo: number;
     idempotencyKey: string;
@@ -76,6 +78,21 @@ export interface PublicationAttemptRepo {
     outcome: "succeeded" | "failed" | "retry";
     error?: ErrorEnvelope | null;
   }): Promise<void>;
+}
+
+/**
+ * Atomic workflow fan-out boundary. Implementations MUST create every
+ * publication and matching outbox row in one transaction. A retry with the
+ * same idempotency key must return the original publication IDs.
+ */
+export interface WorkflowTriggerRepo {
+  trigger(input: {
+    workspaceId: WorkspaceId;
+    workflow: Workflow;
+    source: SourceContent;
+    scheduledFor: string;
+    idempotencyKey: string;
+  }): Promise<{ publicationIds: readonly PublicationId[] }>;
 }
 
 /**
@@ -99,6 +116,7 @@ export interface JobDependencies {
   sources: SourceContentRepo;
   assets: MediaAssetRepo;
   attempts: PublicationAttemptRepo;
+  workflowTriggers: WorkflowTriggerRepo;
   signer: AssetUrlSigner;
   providers: Readonly<Record<string, Provider>>;
   clock: () => Date;

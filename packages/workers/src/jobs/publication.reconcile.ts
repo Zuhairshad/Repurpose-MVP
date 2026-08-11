@@ -1,4 +1,4 @@
-import type { PublicationId } from "@repurpose/contracts";
+import { makeError, type PublicationId } from "@repurpose/contracts";
 
 import type { JobHandler, JobRequest } from "../runtime/envelope";
 import { publicationMachine } from "../runtime/state-machine";
@@ -18,6 +18,9 @@ export function makePublicationReconcileHandler(
     const publicationId = req.payload.publicationId as PublicationId;
     const pub = await deps.publications.get(publicationId);
     if (!pub) return { outcome: "succeeded" as const };
+    if (pub.workspaceId !== req.workspaceId) {
+      return { outcome: "succeeded" as const };
+    }
     if (
       pub.state !== "processing" &&
       pub.state !== "scheduled" &&
@@ -30,11 +33,34 @@ export function makePublicationReconcileHandler(
     if (!containerId) return { outcome: "succeeded" as const };
 
     const wf = await deps.workflows.get(pub.workflowId);
-    if (!wf) return { outcome: "succeeded" as const };
+    if (!wf || wf.workspaceId !== pub.workspaceId) return { outcome: "succeeded" as const };
     const destination = wf.destinations.find(
       (d) => d.connectedAccountId === pub.connectedAccountId,
     );
     if (!destination) return { outcome: "succeeded" as const };
+
+    const account = await deps.accounts.get(pub.connectedAccountId);
+    if (
+      !account ||
+      account.workspaceId !== pub.workspaceId ||
+      account.provider !== destination.provider
+    ) {
+      return { outcome: "succeeded" as const };
+    }
+    if (account.status !== "active" || account.needsReauth) {
+      if (publicationMachine.canTransition(pub.state, "failed")) {
+        await deps.publications.updateState({
+          id: pub.id,
+          expected: pub.state,
+          next: "failed",
+          lastError: makeError(
+            "connection_needs_reauth",
+            "connected account requires reauthorization",
+          ),
+        });
+      }
+      return { outcome: "succeeded" as const };
+    }
 
     const provider = deps.providers[destination.provider];
     if (!provider) return { outcome: "succeeded" as const };

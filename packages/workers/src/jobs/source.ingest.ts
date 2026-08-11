@@ -33,6 +33,21 @@ export function makeSourceIngestHandler(
         error: { code: "not_found", message: "connected account not found" },
       };
     }
+    if (account.workspaceId !== req.workspaceId) {
+      return {
+        outcome: "failed" as const,
+        error: { code: "not_found", message: "connected account not found" },
+      };
+    }
+    if (account.status !== "active" || account.needsReauth) {
+      return {
+        outcome: "failed" as const,
+        error: {
+          code: "connection_needs_reauth",
+          message: "connected account requires reauthorization",
+        },
+      };
+    }
     const provider = deps.providers[account.provider];
     if (!provider) {
       return {

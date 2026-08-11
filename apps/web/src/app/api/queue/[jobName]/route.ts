@@ -1,15 +1,29 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { makeError } from "@repurpose/contracts";
-import { dispatchJob, type AnyJobRequest } from "@repurpose/workers";
+import type { Provider } from "@repurpose/providers";
+import {
+  asDatabaseClient,
+  createPostgresJobDependencies,
+  dispatchJob,
+  makePublicationDispatchHandler,
+  makePublicationReconcileHandler,
+  makeSourceIngestHandler,
+  makeWorkflowTriggerHandler,
+  parseJobRequest,
+  type AnyJobRequest,
+  type JobHandlerRegistry,
+} from "@repurpose/workers";
+
+import { providerFor, SUPPORTED_PROVIDERS } from "@/lib/providers";
+import { serviceClient } from "@/lib/supabase";
 
 /**
  * POST /api/queue/:jobName
  *
- * Vercel Queue consumer switchboard. Real handler wiring (Postgres repos,
- * asset URL signer) arrives with the migration-0002 response + storage facade
- * request. Until then this route only recognizes the envelope shape and
- * responds `501 not_implemented` — it will never accidentally publish because
- * no publication handler is registered.
+ * Authenticated worker consumer switchboard. Native Vercel Queue triggers can
+ * replace the forwarding adapter later; the cron-drained fallback uses the
+ * same CRON_SECRET bearer credential and typed envelope.
  */
 export const dynamic = "force-dynamic";
 
@@ -17,11 +31,18 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ jobName: string }> },
 ): Promise<NextResponse> {
+  if (!hasValidInternalCredential(req)) {
+    return NextResponse.json(
+      { ok: false, error: makeError("unauthorized", "unauthorized") },
+      { status: 401 },
+    );
+  }
+
   const { jobName } = await ctx.params;
   let envelope: AnyJobRequest;
   try {
     const raw = await req.json();
-    envelope = normalize(raw, jobName);
+    envelope = parseJobRequest(raw, jobName);
   } catch {
     return NextResponse.json(
       { ok: false, error: makeError("validation_failed", "invalid job envelope") },
@@ -29,7 +50,21 @@ export async function POST(
     );
   }
 
-  const result = await dispatchJob({}, envelope);
+  let result;
+  try {
+    result = await dispatchJob(registryFor(envelope), envelope);
+  } catch {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: makeError("internal_error", "worker execution failed", {
+          userMessage: "Worker execution is temporarily unavailable.",
+          retryable: true,
+        }),
+      },
+      { status: 503 },
+    );
+  }
   if (result.outcome === "failed" && result.error?.code === "not_implemented") {
     return NextResponse.json(
       {
@@ -41,15 +76,64 @@ export async function POST(
       { status: 501 },
     );
   }
-  const status = result.outcome === "succeeded" ? 200 : 202;
+  // A retry must be a non-2xx response so the outbox row remains pending.
+  const status = result.outcome === "retry" ? 503 : 200;
   return NextResponse.json({ ok: true, data: result }, { status });
 }
 
-function normalize(raw: unknown, jobName: string): AnyJobRequest {
-  const r = raw as Partial<AnyJobRequest> & { name?: string };
-  if (!r || typeof r !== "object") throw new Error("not an object");
-  if (r.name && r.name !== jobName) {
-    throw new Error(`envelope name ${r.name} != path ${jobName}`);
+function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
+  const client = serviceClient();
+  const providers: Record<string, Provider> = {};
+  if (
+    envelope.name === "source.ingest" ||
+    envelope.name === "publication.dispatch" ||
+    envelope.name === "publication.reconcile"
+  ) {
+    for (const id of SUPPORTED_PROVIDERS) providers[id] = providerFor(id);
   }
-  return { ...(r as object), name: jobName } as AnyJobRequest;
+
+  const dependencies = createPostgresJobDependencies({
+    database: asDatabaseClient(client),
+    providers,
+    signer: {
+      async signAssetUrl({ workspaceId, storageKey, ttlSeconds }) {
+        if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 15 * 60) {
+          throw new Error("asset signed URL TTL must be between 1 and 900 seconds");
+        }
+        const bucket = process.env.MEDIA_STORAGE_BUCKET;
+        if (!bucket) throw new Error("MEDIA_STORAGE_BUCKET is required");
+        const clean = storageKey.replace(/^\/+/, "");
+        if (!clean || clean.includes("..") || /^https?:/i.test(clean)) {
+          throw new Error("invalid media storage key");
+        }
+        const scoped = clean.startsWith(`${workspaceId}/`)
+          ? clean
+          : `${workspaceId}/${clean}`;
+        const { data, error } = await client.storage
+          .from(bucket)
+          .createSignedUrl(scoped, ttlSeconds);
+        if (error || !data?.signedUrl) throw new Error("asset URL signing failed");
+        return {
+          url: data.signedUrl,
+          expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+        };
+      },
+    },
+  });
+
+  return {
+    "source.ingest": makeSourceIngestHandler(dependencies),
+    "workflow.trigger": makeWorkflowTriggerHandler(dependencies),
+    "publication.dispatch": makePublicationDispatchHandler(dependencies),
+    "publication.reconcile": makePublicationReconcileHandler(dependencies),
+  };
+}
+
+function hasValidInternalCredential(req: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  const authorization = req.headers.get("authorization");
+  if (!secret || !authorization) return false;
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const actual = Buffer.from(authorization);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }

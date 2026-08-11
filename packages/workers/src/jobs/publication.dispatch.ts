@@ -23,6 +23,9 @@ export function makePublicationDispatchHandler(
     const publicationId = req.payload.publicationId as PublicationId;
     const pub = await deps.publications.get(publicationId);
     if (!pub) return fail("not_found", `publication ${publicationId} not found`);
+    if (pub.workspaceId !== req.workspaceId) {
+      return fail("not_found", `publication ${publicationId} not found`);
+    }
 
     if (pub.state === "published" || pub.state === "failed" || pub.state === "cancelled") {
       return { outcome: "succeeded" as const };
@@ -30,6 +33,9 @@ export function makePublicationDispatchHandler(
 
     const wf = await deps.workflows.get(pub.workflowId);
     if (!wf) return fail("not_found", `workflow ${pub.workflowId} not found`);
+    if (wf.workspaceId !== pub.workspaceId) {
+      return fail("not_found", `workflow ${pub.workflowId} not found`);
+    }
 
     const destination = wf.destinations.find(
       (d) => d.connectedAccountId === pub.connectedAccountId,
@@ -40,6 +46,15 @@ export function makePublicationDispatchHandler(
 
     const account = await deps.accounts.get(pub.connectedAccountId);
     if (!account) return fail("not_found", "connected account not found");
+    if (account.workspaceId !== pub.workspaceId) {
+      return fail("not_found", "connected account not found");
+    }
+    if (account.provider !== destination.provider) {
+      return fail("invalid_input", "destination provider does not match connected account");
+    }
+    if (account.status !== "active" || account.needsReauth) {
+      return fail("connection_needs_reauth", "connected account requires reauthorization");
+    }
 
     const provider = deps.providers[destination.provider];
     if (!provider) return fail("not_implemented", `no adapter for ${destination.provider}`);
@@ -49,10 +64,39 @@ export function makePublicationDispatchHandler(
 
     const source = await deps.sources.get(pub.sourceContentId);
     if (!source) return fail("not_found", `source ${pub.sourceContentId} not found`);
+    if (source.workspaceId !== pub.workspaceId) {
+      return fail("not_found", `source ${pub.sourceContentId} not found`);
+    }
 
     const primaryAsset = source.primaryAssetId
       ? await deps.assets.get(source.primaryAssetId)
       : null;
+    if (primaryAsset && primaryAsset.workspaceId !== pub.workspaceId) {
+      return fail("not_found", "source asset not found");
+    }
+
+    // Verify durable container storage before claiming an attempt or touching
+    // a provider. Migration 0006 adds this column; until then production fails
+    // closed and the outbox remains retryable.
+    let containerId: string | null;
+    try {
+      containerId = await deps.publications.getContainerId(pub.id);
+    } catch {
+      return {
+        outcome: "retry" as const,
+        retryAfterSeconds: 60,
+        error: makeError("internal_error", "publication persistence is unavailable", {
+          userMessage: "Publishing is temporarily unavailable. It will be retried.",
+          retryable: true,
+        }),
+      };
+    }
+    if (containerId && pub.state === "processing") {
+      // A prior publish call may have succeeded before its response was lost.
+      // Never call publish twice for a processing container; the reconcile job
+      // performs status-only recovery.
+      return { outcome: "succeeded" as const };
+    }
 
     let assetUrl: string | null = null;
     if (primaryAsset) {
@@ -68,12 +112,13 @@ export function makePublicationDispatchHandler(
       sourceContentId: pub.sourceContentId,
       workflowId: pub.workflowId,
       destinationAccountId: pub.connectedAccountId,
-      variantHash: primaryAsset?.checksum ?? "none",
+      variantHash: `${primaryAsset?.checksum ?? "none"}:attempt:${req.attempt}`,
       intent: "publish",
     });
     const claimed = await deps.attempts.claim({
+      workspaceId: pub.workspaceId,
       publicationId: pub.id,
-      attemptNo: pub.attempts + 1,
+      attemptNo: req.attempt + 1,
       idempotencyKey: idem,
       startedAt: deps.clock().toISOString(),
     });
@@ -84,7 +129,6 @@ export function makePublicationDispatchHandler(
 
     try {
       // Reuse an existing container if a prior attempt got that far.
-      let containerId = await deps.publications.getContainerId(pub.id);
       if (!containerId) {
         // Move pending -> uploading (or processing when no upload needed).
         if (publicationMachine.canTransition(pub.state, "uploading")) {
@@ -154,9 +198,11 @@ export function makePublicationDispatchHandler(
       const envelope = toEnvelope(err);
       const retriable = isRetriable(envelope);
       if (!retriable) {
+        const current = await deps.publications.get(pub.id);
+        const expected = current?.state ?? pub.state;
         await deps.publications.updateState({
           id: pub.id,
-          expected: pub.state,
+          expected,
           next: "failed",
           lastError: envelope,
           incrementAttempts: true,
@@ -194,7 +240,10 @@ function fail(
 function toEnvelope(err: unknown): ErrorEnvelope {
   const e = err as Error & { envelope?: ErrorEnvelope };
   if (e?.envelope?.code) return e.envelope;
-  return makeError("provider_error", e?.message ?? "unknown error");
+  return makeError("internal_error", "worker dependency failed", {
+    userMessage: "Publishing is temporarily unavailable. It will be retried.",
+    retryable: true,
+  });
 }
 
 function isRetriable(env: ErrorEnvelope): boolean {
