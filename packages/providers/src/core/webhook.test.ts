@@ -5,6 +5,7 @@ import {
   verifyHmacSignature,
   webhookDedupeKey,
   assertWithinReplayWindow,
+  webhookMetadataHashes,
   WebhookSignatureError,
 } from "./webhook";
 
@@ -109,4 +110,20 @@ test("assertWithinReplayWindow rejects skew beyond threshold", () => {
   assert.doesNotThrow(() =>
     assertWithinReplayWindow(Math.floor(nowMs / 1000) - 60, 300, nowMs),
   );
+});
+
+test("webhookMetadataHashes is stable across header order and never returns raw values", () => {
+  const rawBody = new TextEncoder().encode('{"secret":"payload"}');
+  const first = webhookMetadataHashes({
+    rawBody,
+    verificationHeaders: { "TikTok-Signature": "signature-value", "Content-Type": "application/json" },
+  });
+  const second = webhookMetadataHashes({
+    rawBody,
+    verificationHeaders: { "content-type": "application/json", "tiktok-signature": "signature-value" },
+  });
+  assert.deepEqual(first, second);
+  assert.match(first.headersHash, /^sha256:[a-f0-9]{64}$/);
+  assert.match(first.payloadHash, /^sha256:[a-f0-9]{64}$/);
+  assert.doesNotMatch(JSON.stringify(first), /signature-value|secret/);
 });

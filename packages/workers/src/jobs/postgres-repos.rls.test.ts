@@ -20,6 +20,8 @@ test("migration 0005 tables enforce workspace RLS and webhook service-role isola
   let userA = "";
   let userB = "";
   const deliveryId = `delivery-${run}`;
+  const rpcProviderDeliveryId = `${deliveryId}-rpc`;
+  const webhookHash = `sha256:${"a".repeat(64)}`;
 
   try {
     await insert(svc, "workspaces", [
@@ -108,9 +110,53 @@ test("migration 0005 tables enforce workspace RLS and webhook service-role isola
     });
     assert.notEqual(webhookWrite.error, null, "authenticated user MUST NOT write webhooks");
 
+    const recorded = await svc.rpc("record_verified_webhook_delivery", {
+      p_provider: "instagram",
+      p_delivery_id: rpcProviderDeliveryId,
+      p_dedupe_key: rpcProviderDeliveryId,
+      p_headers_hash: webhookHash,
+      p_payload_hash: webhookHash,
+      p_targets: [],
+    });
+    assert.equal(recorded.error, null, recorded.error?.message);
+    const stored = await svc
+      .from("webhook_deliveries")
+      .select("raw_meta,processed_at")
+      .eq("delivery_id", rpcProviderDeliveryId)
+      .single();
+    assert.equal(stored.error, null, stored.error?.message);
+    assert.deepEqual(Object.keys(stored.data?.raw_meta ?? {}).sort(), [
+      "headers_hash",
+      "payload_hash",
+    ]);
+    assert.notEqual(stored.data?.processed_at, null, "no-target delivery should be complete");
+
+    const unauthorizedRecord = await userClient.rpc("record_verified_webhook_delivery", {
+      p_provider: "instagram",
+      p_delivery_id: `${rpcProviderDeliveryId}-forged`,
+      p_dedupe_key: `${rpcProviderDeliveryId}-forged`,
+      p_headers_hash: webhookHash,
+      p_payload_hash: webhookHash,
+      p_targets: [],
+    });
+    assert.notEqual(unauthorizedRecord.error, null, "authenticated user MUST NOT record webhook");
+
+    const rawWrite = await svc.from("webhook_deliveries").insert({
+      provider: "instagram",
+      delivery_id: `${deliveryId}-raw-forged`,
+      signature_ok: true,
+      dedupe_key: `${deliveryId}-raw-forged`,
+      raw_meta: { raw_body: "forbidden" },
+    });
+    assert.notEqual(rawWrite.error, null, "raw webhook metadata MUST be rejected");
+
     assert.ok(fixturesA.publicationId);
   } finally {
-    await svc.from("webhook_deliveries").delete().eq("delivery_id", deliveryId);
+    await svc.from("webhook_deliveries").delete().in("delivery_id", [
+      deliveryId,
+      rpcProviderDeliveryId,
+      `${deliveryId}-raw-forged`,
+    ]);
     if (userA) await svc.auth.admin.deleteUser(userA).catch(() => undefined);
     if (userB) await svc.auth.admin.deleteUser(userB).catch(() => undefined);
     await svc.from("workspaces").delete().in("id", [wsA, wsB]);

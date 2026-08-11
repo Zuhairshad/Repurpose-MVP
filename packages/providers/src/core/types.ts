@@ -128,7 +128,9 @@ export interface WebhookEventInput {
 
 export interface WebhookEventResult {
   dedupeKey: string;
+  /** Database account ids are resolved only after parsing via service-role lookup. */
   affectedAccountIds: readonly ConnectedAccountId[];
+  affectedExternalIds: readonly string[];
 }
 
 /**

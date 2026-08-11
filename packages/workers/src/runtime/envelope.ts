@@ -1,4 +1,6 @@
-import type { WorkspaceId } from "@repurpose/contracts";
+import type { ConnectedAccountId, ProviderId, WorkspaceId } from "@repurpose/contracts";
+
+import type { WebhookEventKind } from "./webhook-deliveries";
 
 /**
  * Typed job dispatch table. Each queue name maps to a strongly-typed payload;
@@ -11,6 +13,7 @@ export type JobName =
   | "workflow.trigger"
   | "publication.dispatch"
   | "publication.reconcile"
+  | "webhook.process"
   | "connection.refresh";
 
 export interface JobPayloadMap {
@@ -19,6 +22,12 @@ export interface JobPayloadMap {
   "workflow.trigger": { workflowId: string; sourceContentId: string };
   "publication.dispatch": { publicationId: string };
   "publication.reconcile": { publicationId: string; attempt: number };
+  "webhook.process": {
+    deliveryId: string;
+    provider: ProviderId;
+    connectedAccountId: ConnectedAccountId;
+    eventKind: WebhookEventKind;
+  };
   "connection.refresh": { connectedAccountId: string };
 }
 
@@ -125,6 +134,26 @@ export function parseJobRequest(
           attempt: requiredInteger(payload.attempt, "payload.attempt"),
         },
       };
+    case "webhook.process":
+      assertOnlyKeys(payload, [
+        "deliveryId",
+        "provider",
+        "connectedAccountId",
+        "eventKind",
+      ]);
+      return {
+        ...common,
+        name,
+        payload: {
+          deliveryId: requiredString(payload.deliveryId, "deliveryId"),
+          provider: parseProvider(payload.provider),
+          connectedAccountId: requiredString(
+            payload.connectedAccountId,
+            "connectedAccountId",
+          ) as ConnectedAccountId,
+          eventKind: parseWebhookEventKind(payload.eventKind),
+        },
+      };
     case "connection.refresh":
       return {
         ...common,
@@ -165,11 +194,38 @@ function requiredInteger(value: unknown, label: string): number {
   return value;
 }
 
+function parseProvider(value: unknown): ProviderId {
+  if (value === "instagram" || value === "facebook" || value === "tiktok") return value;
+  throw new Error("provider must be a supported provider id");
+}
+
+function parseWebhookEventKind(value: unknown): WebhookEventKind {
+  if (
+    value === "source.changed" ||
+    value === "connection.changed" ||
+    value === "publication.changed"
+  ) {
+    return value;
+  }
+  throw new Error("eventKind must be a supported webhook event kind");
+}
+
+function assertOnlyKeys(
+  value: Readonly<Record<string, unknown>>,
+  allowed: readonly string[],
+): void {
+  const allowlist = new Set(allowed);
+  if (Object.keys(value).some((key) => !allowlist.has(key))) {
+    throw new Error("job payload contains an unsupported field");
+  }
+}
+
 const JOB_NAMES = [
   "source.ingest",
   "media.transform",
   "workflow.trigger",
   "publication.dispatch",
   "publication.reconcile",
+  "webhook.process",
   "connection.refresh",
 ] as const satisfies readonly JobName[];

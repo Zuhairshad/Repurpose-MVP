@@ -64,19 +64,48 @@ export function parseMetaPayload(rawBody: Uint8Array | string): MetaWebhookPaylo
     typeof rawBody === "string" ? rawBody : new TextDecoder().decode(rawBody);
   try {
     const parsed = JSON.parse(text) as unknown;
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "object" in parsed &&
-      "entry" in parsed &&
-      Array.isArray((parsed as { entry?: unknown }).entry)
-    ) {
-      return parsed as MetaWebhookPayload;
+    if (!isRecord(parsed) || typeof parsed.object !== "string" || !Array.isArray(parsed.entry)) {
+      return null;
     }
-    return null;
+    const entries: MetaWebhookEntry[] = [];
+    for (const value of parsed.entry) {
+      if (!isRecord(value) || typeof value.id !== "string" || typeof value.time !== "number") {
+        return null;
+      }
+      if (value.changes !== undefined && !isMetaChanges(value.changes)) return null;
+      if (
+        value.messaging !== undefined &&
+        (!Array.isArray(value.messaging) || !value.messaging.every(isRecord))
+      ) {
+        return null;
+      }
+      entries.push({
+        id: value.id,
+        time: value.time,
+        ...(value.changes === undefined ? {} : { changes: value.changes }),
+        ...(value.messaging === undefined ? {} : { messaging: value.messaging }),
+      });
+    }
+    return { object: parsed.object, entry: entries };
   } catch {
     return null;
   }
+}
+
+function isMetaChanges(value: unknown): value is MetaWebhookEntry["changes"] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (change) =>
+        isRecord(change) &&
+        typeof change.field === "string" &&
+        isRecord(change.value),
+    )
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

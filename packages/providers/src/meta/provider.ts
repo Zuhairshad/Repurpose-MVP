@@ -1,7 +1,6 @@
 import { PROVIDER_CAPABILITIES, makeError } from "@repurpose/contracts";
 import type {
   ConnectedAccount,
-  ConnectedAccountId,
   ErrorEnvelope,
   ProviderId,
   UserId,
@@ -683,13 +682,13 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
         deliveryId,
         rawBody: input.rawBody,
       });
-      const affected: ConnectedAccountId[] = [];
+      const affectedExternalIds: string[] = [];
       if (payload) {
         for (const entry of payload.entry) {
-          if (entry.id) affected.push(entry.id as ConnectedAccountId);
+          if (entry.id) affectedExternalIds.push(entry.id);
         }
       }
-      return { dedupeKey, affectedAccountIds: affected };
+      return { dedupeKey, affectedAccountIds: [], affectedExternalIds };
     },
   };
 

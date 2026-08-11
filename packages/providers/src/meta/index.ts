@@ -9,3 +9,5 @@ export {
   metaVerifyChallenge,
   type MetaWebhookPayload,
 } from "./webhooks";
+export { registerMetaSubscriptions } from "./subscriptions";
+export type { MetaSubscriptionRequest } from "./subscriptions";

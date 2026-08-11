@@ -63,7 +63,7 @@ export const publicationMachine = createStateMachine({
 /** Job FSM mirrors JobState in contracts. */
 export const jobMachine = createStateMachine({
   queued: ["running", "failed", "dead_letter"],
-  running: ["succeeded", "failed", "retrying"],
+  running: ["succeeded", "failed", "retrying", "dead_letter"],
   retrying: ["queued", "dead_letter"],
   succeeded: [],
   failed: ["retrying", "dead_letter"],

@@ -3,9 +3,11 @@ import { makeError, type ApiResult } from "@repurpose/contracts";
 import {
   asDatabaseClient,
   createPostgresOutboxStore,
+  createPostgresJobWatchdogStore,
   drainOutbox,
   requireDatabaseData,
   sweepExpiredOutbox,
+  sweepStaleRunningJobs,
 } from "@repurpose/workers";
 
 import { serviceClient } from "@/lib/supabase";
@@ -80,11 +82,16 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       now,
     });
     const swept = await sweepExpiredOutbox(store, now);
+    const watchdog = await sweepStaleRunningJobs({
+      store: createPostgresJobWatchdogStore(database),
+      now,
+    });
     const body: ApiResult<{
       enqueued: number;
       drained: typeof drained;
       swept: number;
-    }> = { ok: true, data: { enqueued, drained, swept } };
+      watchdog: typeof watchdog;
+    }> = { ok: true, data: { enqueued, drained, swept, watchdog } };
     return NextResponse.json(body);
   } catch {
     const body: ApiResult<never> = {

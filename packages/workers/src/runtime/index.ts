@@ -7,3 +7,5 @@ export * from "./outbox.postgres";
 export * from "./envelope";
 export * from "./schedule";
 export * from "./postgres-client";
+export * from "./webhook-deliveries";
+export * from "./watchdog";

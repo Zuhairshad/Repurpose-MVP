@@ -52,6 +52,12 @@ export interface WorkflowRepo {
 export interface ConnectedAccountRepo {
   get(id: ConnectedAccountId): Promise<ConnectedAccount | null>;
   getCredential(id: ConnectedAccountId): Promise<ProviderCredentialRef | null>;
+  markVerification?(input: {
+    id: ConnectedAccountId;
+    workspaceId: WorkspaceId;
+    verifiedAt: string;
+    needsReauth: boolean;
+  }): Promise<void>;
 }
 
 export interface SourceContentRepo {

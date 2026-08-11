@@ -185,6 +185,24 @@ export function createPostgresJobDependencies(
         expiresAt: nullableString(row.expires_at),
       };
     },
+
+    async markVerification(input: {
+      id: ConnectedAccountId;
+      workspaceId: WorkspaceId;
+      verifiedAt: string;
+      needsReauth: boolean;
+    }): Promise<void> {
+      const result = await db
+        .from("connected_accounts")
+        .update({
+          status: input.needsReauth ? "needs_reauth" : "active",
+          needs_reauth: input.needsReauth,
+          last_verified_at: input.verifiedAt,
+        })
+        .eq("id", input.id)
+        .eq("workspace_id", input.workspaceId);
+      requireDatabaseData(result, "connected_accounts.markVerification");
+    },
   };
 
   const sources = {

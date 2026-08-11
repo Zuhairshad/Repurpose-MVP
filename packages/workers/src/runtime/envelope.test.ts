@@ -54,3 +54,42 @@ test("dispatchJob invokes the matching handler with typed payload", async () => 
   assert.equal(result.outcome, "succeeded");
   assert.equal(seen, "abc");
 });
+
+test("parseJobRequest accepts normalized webhook.process and rejects raw payload material", () => {
+  const parsed = parseJobRequest({
+    name: "webhook.process",
+    workspaceId: "workspace-1",
+    payload: {
+      deliveryId: "delivery-1",
+      provider: "tiktok",
+      connectedAccountId: "account-1",
+      eventKind: "publication.changed",
+    },
+    attempt: 0,
+    idempotencyKey: "webhook-1",
+  });
+  assert.equal(parsed.name, "webhook.process");
+  if (parsed.name === "webhook.process") {
+    assert.deepEqual(parsed.payload, {
+      deliveryId: "delivery-1",
+      provider: "tiktok",
+      connectedAccountId: "account-1",
+      eventKind: "publication.changed",
+    });
+  }
+  assert.throws(() =>
+    parseJobRequest({
+      name: "webhook.process",
+      workspaceId: "workspace-1",
+      payload: {
+        deliveryId: "delivery-1",
+        provider: "tiktok",
+        connectedAccountId: "account-1",
+        eventKind: "publication.changed",
+        rawBody: "must-be-rejected",
+      },
+      attempt: 0,
+      idempotencyKey: "webhook-raw",
+    }),
+  );
+});

@@ -4,16 +4,25 @@ import {
   parseTikTokWebhook,
   verifyTikTokSignature,
   webhookDedupeKey,
+  webhookMetadataHashes,
 } from "@repurpose/providers";
+import {
+  asDatabaseClient,
+  createPostgresWebhookDeliveryStore,
+  resolveWebhookTargets,
+  type WebhookEventKind,
+} from "@repurpose/workers";
+
+import { serviceClient } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
  * TikTok content-posting webhook target. Signature verification happens over
- * the exact raw bytes and a five-minute replay window. CP7 persists the
- * verified delivery and enqueues processing; until then this endpoint ACKs
- * valid payloads without logging the body or signature.
+ * the exact raw bytes and a five-minute replay window. Verified normalized
+ * metadata is persisted with its processing request in one transaction; raw
+ * bodies and signatures are discarded without logging.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const clientKey = process.env.TIKTOK_CLIENT_KEY;
@@ -26,10 +35,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const rawBody = new Uint8Array(await req.arrayBuffer());
+  const signatureHeader = req.headers.get("tiktok-signature");
   try {
     verifyTikTokSignature({
       rawBody,
-      signatureHeader: req.headers.get("tiktok-signature"),
+      signatureHeader,
       clientSecret,
     });
   } catch {
@@ -46,9 +56,36 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     deliveryId: null,
     rawBody,
   });
-  // TODO(CP7): insert verified metadata in webhook_deliveries and enqueue the
-  // outbox job. Never persist raw body, signature, or content fields.
-  void dedupeKey;
+  const hashes = webhookMetadataHashes({
+    rawBody,
+    verificationHeaders: { "tiktok-signature": signatureHeader ?? "" },
+  });
+  try {
+    const database = asDatabaseClient(serviceClient());
+    const eventKind = tikTokEventKind(payload.event);
+    const targets = await resolveWebhookTargets({
+      database,
+      provider: "tiktok",
+      externalAccountIds: [payload.userOpenId],
+      eventKind,
+    });
+    await createPostgresWebhookDeliveryStore(database).recordVerified({
+      provider: "tiktok",
+      providerDeliveryId: hashes.payloadHash,
+      dedupeKey,
+      headersHash: hashes.headersHash,
+      payloadHash: hashes.payloadHash,
+      targets,
+    });
+  } catch {
+    return new NextResponse("temporarily unavailable", { status: 503 });
+  }
 
   return new NextResponse("ok", { status: 200 });
+}
+
+function tikTokEventKind(event: string): WebhookEventKind {
+  if (event.startsWith("authorization.")) return "connection.changed";
+  if (event.startsWith("post.publish.")) return "publication.changed";
+  return "source.changed";
 }

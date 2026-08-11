@@ -5,4 +5,6 @@ export * from "./media.transform";
 export * from "./source.ingest";
 export * from "./workflow.trigger";
 export * from "./workflow-trigger.in-memory";
+export * from "./webhook.process";
+export * from "./connection.refresh";
 export * from "./postgres-repos";

@@ -59,6 +59,26 @@ export function webhookDedupeKey(input: {
 }
 
 /**
+ * Redacted webhook audit metadata. Routes pass only the provider headers used
+ * for verification; values are canonicalized and hashed with the payload so
+ * neither signatures nor raw bodies need to enter durable storage.
+ */
+export function webhookMetadataHashes(input: {
+  rawBody: Uint8Array;
+  verificationHeaders: Readonly<Record<string, string>>;
+}): { headersHash: string; payloadHash: string } {
+  const canonicalHeaders = Object.entries(input.verificationHeaders)
+    .map(([name, value]) => [name.trim().toLowerCase(), value] as const)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, value]) => `${name}:${value}`)
+    .join("\n");
+  return {
+    headersHash: `sha256:${createHash("sha256").update(canonicalHeaders).digest("hex")}`,
+    payloadHash: `sha256:${createHash("sha256").update(input.rawBody).digest("hex")}`,
+  };
+}
+
+/**
  * Enforce a replay window against a provider-supplied timestamp (unix seconds).
  * `nowMs` is injectable for tests / fake clocks.
  */

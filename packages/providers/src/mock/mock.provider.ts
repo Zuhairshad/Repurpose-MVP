@@ -147,7 +147,7 @@ export function createMockProvider(cfg: MockProviderConfig = {}): Provider {
         deliveryId: input.headers["x-delivery-id"] ?? null,
         rawBody: input.rawBody,
       });
-      return { dedupeKey, affectedAccountIds: [] };
+      return { dedupeKey, affectedAccountIds: [], affectedExternalIds: [] };
     },
   };
 }

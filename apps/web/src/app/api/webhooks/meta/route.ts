@@ -5,7 +5,17 @@ import {
   parseMetaPayload,
   verifyMetaSignature,
   webhookDedupeKey,
+  webhookMetadataHashes,
+  type MetaWebhookPayload,
 } from "@repurpose/providers";
+import {
+  asDatabaseClient,
+  createPostgresWebhookDeliveryStore,
+  resolveWebhookTargets,
+  type WebhookEventKind,
+} from "@repurpose/workers";
+
+import { serviceClient } from "@/lib/supabase";
 
 /**
  * Meta webhook endpoint (Graph API subscription target).
@@ -61,21 +71,57 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const payload = parseMetaPayload(rawBody);
-  if (!payload) {
+  if (!payload || (payload.object !== "instagram" && payload.object !== "page")) {
     return new NextResponse("bad request", { status: 400 });
   }
 
   const deliveryId = req.headers.get("x-hub-delivery-id");
+  const provider = payload.object === "instagram" ? "instagram" : "facebook";
   const dedupeKey = webhookDedupeKey({
-    provider: payload.object === "instagram" ? "instagram" : "facebook",
+    provider,
     deliveryId,
     rawBody,
   });
 
-  // TODO(CP7): persist to webhook_deliveries + enqueue outbox row. Until
-  // migration-0002 lands we ACK the delivery so Meta stops retrying while we
-  // wire up async processing.
-  void dedupeKey;
+  const hashes = webhookMetadataHashes({
+    rawBody,
+    verificationHeaders: { "x-hub-signature-256": signatureHeader ?? "" },
+  });
+  try {
+    const database = asDatabaseClient(serviceClient());
+    const eventKind = metaEventKind(payload);
+    const targets = await resolveWebhookTargets({
+      database,
+      provider,
+      externalAccountIds: payload.entry.map((entry) => entry.id),
+      eventKind,
+    });
+    await createPostgresWebhookDeliveryStore(database).recordVerified({
+      provider,
+      providerDeliveryId: deliveryId ?? hashes.payloadHash,
+      dedupeKey,
+      headersHash: hashes.headersHash,
+      payloadHash: hashes.payloadHash,
+      targets,
+    });
+  } catch {
+    // Do not acknowledge a delivery we failed to persist atomically; Meta's
+    // at-least-once retry closes the gap once storage recovers.
+    return new NextResponse("temporarily unavailable", { status: 503 });
+  }
 
   return new NextResponse("ok", { status: 200 });
+}
+
+function metaEventKind(payload: MetaWebhookPayload): WebhookEventKind {
+  const fields = payload.entry.flatMap((entry) =>
+    (entry.changes ?? []).map((change) => change.field),
+  );
+  if (fields.some((field) => field === "permissions" || field === "account_update")) {
+    return "connection.changed";
+  }
+  if (fields.some((field) => field === "video" || field === "live_videos")) {
+    return "publication.changed";
+  }
+  return "source.changed";
 }

@@ -388,6 +388,7 @@ export function createTikTokProvider(cfg: CreateTikTokProviderConfig): Provider 
         // user_openid is a provider external id, not a ConnectedAccountId.
         // CP7 resolves it through connected_accounts before enqueueing work.
         affectedAccountIds: [],
+        affectedExternalIds: [payload.userOpenId],
       };
     },
   };

@@ -9,12 +9,15 @@ import {
   createMediaTransformJobPort,
   createPostgresMediaAssetStore,
   createPostgresJobDependencies,
+  createPostgresWebhookDeliveryStore,
   createPostgresPublicationMediaCompletion,
   dispatchJob,
   makeMediaTransformHandler,
+  makeConnectionRefreshHandler,
   makePublicationDispatchHandler,
   makePublicationReconcileHandler,
   makeSourceIngestHandler,
+  makeWebhookProcessHandler,
   makeWorkflowTriggerHandler,
   parseJobRequest,
   resolveMediaRuntime,
@@ -97,7 +100,8 @@ function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
   if (
     envelope.name === "source.ingest" ||
     envelope.name === "publication.dispatch" ||
-    envelope.name === "publication.reconcile"
+    envelope.name === "publication.reconcile" ||
+    envelope.name === "connection.refresh"
   ) {
     for (const id of SUPPORTED_PROVIDERS) {
       const provider = configuredProviderFor(id);
@@ -179,6 +183,10 @@ function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
     "workflow.trigger": makeWorkflowTriggerHandler(dependencies),
     "publication.dispatch": makePublicationDispatchHandler(dependencies),
     "publication.reconcile": makePublicationReconcileHandler(dependencies),
+    "webhook.process": makeWebhookProcessHandler(
+      createPostgresWebhookDeliveryStore(database),
+    ),
+    "connection.refresh": makeConnectionRefreshHandler(dependencies),
   };
 }
 
