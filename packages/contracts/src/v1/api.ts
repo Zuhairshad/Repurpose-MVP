@@ -53,9 +53,21 @@ export interface ListPublicationsResponse {
   nextCursor: string | null;
 }
 
+export type MediaRuntimeStatus = "ok" | "unavailable" | "unknown";
+
 export interface HealthResponse {
   status: "ok";
   version: string;
   publishMode: "disabled" | "sandbox" | "live";
   contractsVersion: "v1";
+  /**
+   * Optional media runtime probe. `ok` when both ffmpeg and ffprobe respond
+   * to `-version`; `unavailable` when at least one is missing; `unknown`
+   * when the probe was skipped (e.g. non-local runtimes where binaries live
+   * in a separate execution environment).
+   */
+  media?: {
+    ffmpeg: MediaRuntimeStatus;
+    ffprobe: MediaRuntimeStatus;
+  };
 }

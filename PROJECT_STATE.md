@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-08-11 by the integration owner on `main`.
+Last updated: 2026-08-12 by the integration owner on `main`.
 
 ## Integration record
 
@@ -20,6 +20,7 @@ Last updated: 2026-08-11 by the integration owner on `main`.
 - **implemented — platform code:** Meta and TikTok provider adapters, OAuth/webhook endpoints, deterministic provider fixtures, worker state/retry/idempotency primitives, source/workflow/publication/media job handlers, authenticated internal queue ingress, and Postgres outbox/cron adapters.
 - **implemented — product UI:** responsive auth, onboarding, overview, workflows, content, connections, calendar, clips, templates, activity, settings, and server-authorized admin surfaces behind a common `ProductDataClient` boundary.
 - **implemented — integration safety:** server-only `PRODUCT_DATA_SOURCE=api|mock` validation defaults to API, rejects mock mode in production, and participates in the Turbo cache key. Cron and queue ingress reject missing credentials, including the connection-refresh placeholder.
+- **implemented — Phase 1 product shell:** warm coral design tokens, responsive navigation sections, usage availability banner, backup entry surfaces, clip source selection from the typed product client, media-runtime health reporting, workspace-scoped revoke updates, and a central worker publish gate.
 
 ## Mocked
 
@@ -32,6 +33,8 @@ Last updated: 2026-08-11 by the integration owner on `main`.
 - **verified — install:** `CI=1 pnpm install --frozen-lockfile` completed with the lockfile unchanged.
 - **verified — compile:** forced monorepo typecheck completed 19/19 tasks; forced production build completed 10/10 packages on Next.js 15.5.23.
 - **verified — automated tests:** forced monorepo tests completed 19/19 tasks. Provider tests completed 94 cases; workers completed 105 passes with one Supabase-gated skip; web integration/product logic completed 7/7.
+- **verified — handoff checks:** provider tests completed 79 cases, workers completed 107 cases with one Supabase-gated skip, web tests completed 9/9, and the new token-vault tests completed 3/3. The config suite has one sandbox-only `EPERM` failure in its localhost HTTP-body-cap test.
+- **verified — Phase 1 build:** web production build completed successfully with `/backups/new`; sequential web typecheck passed after Next generated `.next/types`.
 - **verified — publishing guard:** `scripts/lint-publish-gate.ts` scanned 35 provider files cleanly, and a production build requested with `PRODUCT_DATA_SOURCE=mock` failed closed during page-data collection.
 - **verified — HTTP smoke:** 28 product/auth routes returned HTTP 200 in deterministic development mode; `/api/health` returned healthy/disabled/v1; unauthenticated OAuth, cron, and queue probes failed closed or redirected only to `/connections` with a constrained error code.
 
@@ -43,6 +46,7 @@ Last updated: 2026-08-11 by the integration owner on `main`.
 - **blocked — database integration evidence:** the Supabase CLI is not installed and the local Docker daemon is not running. RLS/IDOR/vault tests that require a real Supabase project were skipped; the CI `supabase-integration` job is the exact next check.
 - **blocked — lint/tooling:** nine package lint scripts are placeholders; the web `next lint` command opens Next's first-run ESLint prompt because no ESLint configuration is committed. Contracts and UI test scripts are also placeholders.
 - **blocked — browser/accessibility evidence:** no browser was connected to the available browser service, and the repository has no Playwright, axe, screenshot configuration, or baselines. Responsive screenshots, console/network inspection, keyboard/focus review, and WCAG automation are not verified.
+- **blocked — local browser server:** sandboxed port binding/curl verification was unavailable (`EPERM`/`EADDRINUSE`), so no new screenshot or browser evidence was recorded for this handoff.
 - **blocked — production operations:** connection refresh remains an authenticated HTTP 501 placeholder; production media runtime/binary bindings, distributed rate limiting, durable ambiguous-publish intent, and remaining atomic worker RPCs are not implemented.
 - **blocked — external providers:** Supabase project credentials, Vercel environment provisioning, Meta App Review/Advanced Access, TikTok Content Posting audit and URL verification, allowlisted sandbox identities, and explicit sandbox approval are absent.
 

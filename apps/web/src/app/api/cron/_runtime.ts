@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import type { AnyJobRequest, JobForwarder } from "@repurpose/workers";
 
@@ -28,12 +28,14 @@ export function createInternalJobForwarder(): JobForwarder {
 
   return async (request: AnyJobRequest): Promise<void> => {
     const url = new URL(`/api/queue/${encodeURIComponent(request.name)}`, origin);
+    const requestId = randomUUID();
     const response = await fetch(url, {
       method: "POST",
       redirect: "error",
       headers: {
         authorization: `Bearer ${secret}`,
         "content-type": "application/json",
+        "x-request-id": requestId,
       },
       body: JSON.stringify(request),
       signal: AbortSignal.timeout(55_000),
@@ -41,7 +43,9 @@ export function createInternalJobForwarder(): JobForwarder {
     if (!response.ok) {
       // Never include response text: worker/provider responses may contain
       // operational detail that must not enter an outbox error or cron log.
-      throw new Error(`internal worker returned HTTP ${response.status}`);
+      throw new Error(
+        `internal worker returned HTTP ${response.status} (request_id=${requestId})`,
+      );
     }
   };
 }

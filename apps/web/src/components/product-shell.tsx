@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
-import { isCurrentPath, navigationSections } from "./navigation";
+import type { SessionView } from "./product-data/types";
+import { isCurrentPath, navigationFooterItems, navigationSections } from "./navigation";
 
-export function ProductShell({ children }: { children: React.ReactNode }) {
+export function ProductShell({ children, session }: { children: React.ReactNode; session?: SessionView | null }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -72,20 +73,21 @@ export function ProductShell({ children }: { children: React.ReactNode }) {
         />
       ) : null}
       <aside aria-label="Primary navigation" className="nav-rail" data-open={open} id="primary-navigation" ref={navRef}>
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">RP</span>
-          Repurpose control room
-        </div>
+        <Link className="brand-lockup" href="/overview">
+          <span className="brand-mark" aria-hidden="true">R</span>
+          Repurpose
+        </Link>
         <nav className="nav-scroll">
-          {navigationSections.map((section) => (
-            <div className="nav-section" key={section.label}>
-              <div className="nav-label">{section.label}</div>
+          {navigationSections.map((section, sectionIndex) => (
+            <div className="nav-section" key={section.label ?? `section-${sectionIndex}`}>
+              {section.label ? <div className="nav-label">{section.label}</div> : null}
               {section.items.map((item) => {
                 const current = isCurrentPath(pathname, item.href);
+                const className = item.accent ? "nav-link nav-link-accent" : "nav-link";
                 return (
                   <Link
                     aria-current={current ? "page" : undefined}
-                    className="nav-link"
+                    className={className}
                     href={item.href}
                     key={item.href}
                     onClick={() => open && closeNavigation({ restoreFocus: false })}
@@ -99,9 +101,32 @@ export function ProductShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="rail-footer">
+          <div className="nav-section">
+            {navigationFooterItems.map((item) => {
+              const current = isCurrentPath(pathname, item.href);
+              return (
+                <Link
+                  aria-current={current ? "page" : undefined}
+                  className="nav-link"
+                  href={item.href}
+                  key={item.href}
+                  onClick={() => open && closeNavigation({ restoreFocus: false })}
+                >
+                  <Icon name={item.icon} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
           <div className="rail-user">
             <span className="avatar" aria-hidden="true">SK</span>
-            <span><strong>Studio Kestrel</strong>Owner workspace</span>
+            <div className="rail-user-copy">
+              <strong>{session?.workspaceName ?? "Workspace"}</strong>
+              <span>{session ? `${session.role} · ${session.memberName}` : "Account unavailable"}</span>
+            </div>
+            <button className="rail-user-toggle" type="button" aria-label="Account menu">
+              <Icon name="chevronDown" width="14" />
+            </button>
           </div>
         </div>
       </aside>
@@ -118,7 +143,7 @@ export function ProductShell({ children }: { children: React.ReactNode }) {
           >
             <Icon name="menu" />
           </button>
-          <span className="mobile-brand">Repurpose control room</span>
+          <span className="mobile-brand">Repurpose</span>
           <span aria-hidden="true" className="avatar">SK</span>
         </header>
         {children}

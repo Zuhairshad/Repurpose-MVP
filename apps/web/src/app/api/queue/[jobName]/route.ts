@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { assertCanPublishWithDb } from "@repurpose/config";
 import { makeError } from "@repurpose/contracts";
 import type { Provider } from "@repurpose/providers";
 import {
@@ -175,6 +176,7 @@ function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
     providers,
     signer,
     mediaTransforms,
+    publishGate: (target) => assertCanPublishWithDb(target, client),
   });
 
   return {

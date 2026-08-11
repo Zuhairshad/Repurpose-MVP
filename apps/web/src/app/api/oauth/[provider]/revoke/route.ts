@@ -81,7 +81,8 @@ export const POST = withApi<{ params: Promise<{ provider: string }> }, RevokeRes
     await service
       .from("connected_accounts")
       .update({ status: "revoked", needs_reauth: false })
-      .eq("id", body.accountId);
+      .eq("id", body.accountId)
+      .eq("workspace_id", identity.workspaceId);
 
     return { revoked: true, accountId: body.accountId as ConnectedAccountId };
   },

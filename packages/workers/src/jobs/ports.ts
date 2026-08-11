@@ -6,6 +6,7 @@ import type {
   ErrorEnvelope,
   MediaAsset,
   MediaAssetId,
+  ProviderId,
   Publication,
   PublicationId,
   PublicationState,
@@ -16,6 +17,17 @@ import type {
   WorkspaceId,
 } from "@repurpose/contracts";
 import type { Provider, ProviderCredentialRef } from "@repurpose/providers";
+
+/**
+ * Centralized publish gate consulted by dispatch before any provider I/O.
+ * Wire the DB-aware variant (`assertCanPublishWithDb`) from `@repurpose/config`
+ * so the kill switch takes effect without a redeploy. Implementations must
+ * throw `PublishBlockedError` when the target is not permitted.
+ */
+export type PublishGate = (target: {
+  provider: ProviderId;
+  handle: string;
+}) => Promise<void>;
 
 /**
  * Repository ports — jobs never touch @repurpose/db directly. Session A's
@@ -155,5 +167,11 @@ export interface JobDependencies {
   signer: AssetUrlSigner;
   providers: Readonly<Record<string, Provider>>;
   mediaTransforms?: MediaTransformJobPort;
+  /**
+   * Optional in tests; production wiring must supply
+   * `assertCanPublishWithDb`-backed gate so the platform kill switch is
+   * enforced centrally in `publication.dispatch` before any provider mutation.
+   */
+  publishGate?: PublishGate;
   clock: () => Date;
 }

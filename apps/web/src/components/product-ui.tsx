@@ -57,12 +57,26 @@ export function Notice({
 }
 
 export function DataUnavailable({ compact = false }: { compact?: boolean }) {
+  if (compact) {
+    return (
+      <div className="notice notice-info" role="status">
+        <Icon name="info" width="18" />
+        <div>
+          <strong>Waiting on live data</strong>
+          <br />The interface is ready; the product data service isn&apos;t connected in this environment yet.
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={compact ? "notice notice-info" : "error-state"} role="status">
-      {compact ? <Icon name="info" width="18" /> : null}
-      <div>
-        <h2>Product data is not connected</h2>
-        <p>The interface is ready, but `/api/product/**` contracts and handlers are still owned by the platform integration session. No sample data is shown in API mode.</p>
+    <div className="empty-hero" role="status">
+      <div className="empty-hero-badge" aria-hidden="true"><Icon name="info" width="22" /></div>
+      <h2>Waiting on live data</h2>
+      <p>
+        The interface is ready and safe to explore. Real workspace data will appear here as soon as the product data service is connected to this environment.
+      </p>
+      <div className="button-row">
+        <Link className="button button-primary" href="/onboarding">Start setup</Link>
         <Link className="button" href="/api/health">Check service health</Link>
       </div>
     </div>
@@ -120,10 +134,10 @@ export function RouteDiagram({ source, destinations }: { source: string; destina
   );
 }
 
-export function EmptyState({ title, description, href, action }: { title: string; description: string; href?: string; action?: string }) {
+export function EmptyState({ title, description, href, action, icon = "content" }: { title: string; description: string; href?: string; action?: string; icon?: import("./icons").IconName }) {
   return (
-    <div className="empty-state">
-      <Icon name="content" width="28" />
+    <div className="empty-hero">
+      <div className="empty-hero-badge" aria-hidden="true"><Icon name={icon} width="22" /></div>
       <h2>{title}</h2>
       <p>{description}</p>
       {href && action ? <Link className="button button-primary" href={href}>{action}</Link> : null}

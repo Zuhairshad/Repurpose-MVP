@@ -36,6 +36,11 @@ interface Row {
   consumed_at: string | null;
 }
 
+interface ExistingRow {
+  consumed_at: string | null;
+  expires_at: string;
+}
+
 const TABLE = "oauth_transactions";
 
 export function createPostgresOAuthStore(cfg: PostgresOAuthStoreConfig): OAuthStore {
@@ -71,14 +76,20 @@ export function createPostgresOAuthStore(cfg: PostgresOAuthStoreConfig): OAuthSt
       if (error) throw new Error(`oauth_transactions.consume failed: ${error.message}`);
 
       if (!data) {
-        // Either the row does not exist or it was already consumed.
+        // Either the row does not exist or it was already consumed. Report
+        // expiry ahead of reuse so a replay of an expired-and-consumed state
+        // does not leak whether it was ever consumed.
         const { data: existing, error: readErr } = await db
           .from(TABLE)
-          .select("consumed_at")
+          .select("consumed_at, expires_at")
           .eq("state", state)
           .maybeSingle();
         if (readErr) throw new Error(`oauth_transactions.read failed: ${readErr.message}`);
         if (!existing) throw new OAuthStateNotFoundError(state);
+        const existingRow = existing as ExistingRow;
+        if (Date.parse(existingRow.expires_at) < now().getTime()) {
+          throw new OAuthStateExpiredError(state);
+        }
         throw new OAuthStateReusedError(state);
       }
 

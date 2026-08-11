@@ -1,4 +1,4 @@
-import { loadEnv } from "@repurpose/config";
+import { getTokenVaultKey, loadEnv } from "@repurpose/config";
 import { createSupabaseVault, type TokenVault } from "@repurpose/token-vault";
 import type { ProviderId } from "@repurpose/contracts";
 import {
@@ -94,12 +94,9 @@ export function redirectUriFor(provider: SupportedProvider): string {
 
 function vault(): TokenVault {
   const env = loadEnv();
-  if (!env.TOKEN_VAULT_KEY) {
-    throw new Error("TOKEN_VAULT_KEY required to seal provider tokens");
-  }
   return createSupabaseVault({
     service: serviceClient(),
-    keyHex: env.TOKEN_VAULT_KEY,
+    keyHex: getTokenVaultKey(),
     keyVersion: env.TOKEN_VAULT_KEY_VERSION,
   });
 }

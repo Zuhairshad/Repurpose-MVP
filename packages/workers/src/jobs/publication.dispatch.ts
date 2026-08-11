@@ -1,5 +1,6 @@
 import type { PublicationId } from "@repurpose/contracts";
 import { makeError, type ErrorEnvelope } from "@repurpose/contracts";
+import { PublishBlockedError } from "@repurpose/config";
 
 import type { JobHandler, JobRequest } from "../runtime/envelope";
 import { publicationMachine } from "../runtime/state-machine";
@@ -12,8 +13,9 @@ import type { JobDependencies } from "./ports";
  * credential, signs an HTTPS asset URL, calls the provider's initialize +
  * publish flow, and records the attempt.
  *
- * PUBLISH_MODE gating happens inside the provider adapter (see
- * `meta/provider.ts`'s `publishGate`) — we never bypass it here.
+ * PUBLISH_MODE gating is enforced centrally here via `deps.publishGate`
+ * before any provider I/O; provider adapters keep their internal gate as
+ * defense in depth.
  */
 export function makePublicationDispatchHandler(
   deps: JobDependencies,
@@ -100,6 +102,20 @@ export function makePublicationDispatchHandler(
       // Never call publish twice for a processing container; the reconcile job
       // performs status-only recovery.
       return { outcome: "succeeded" as const };
+    }
+
+    if (deps.publishGate) {
+      try {
+        await deps.publishGate({
+          provider: destination.provider,
+          handle: account.handle,
+        });
+      } catch (err) {
+        if (err instanceof PublishBlockedError) {
+          return { outcome: "failed" as const, error: err.envelope };
+        }
+        throw err;
+      }
     }
 
     let assetUrl: string | null = null;

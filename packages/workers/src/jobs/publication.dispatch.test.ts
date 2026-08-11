@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { PublishBlockedError } from "@repurpose/config";
 import {
   makeError,
   type ConnectedAccount,
@@ -174,6 +175,47 @@ test("dispatch prefers the publication-specific transformed asset", async () => 
   );
   assert.equal(result.outcome, "succeeded");
   assert.equal(signedStorageKey, "media/transformed.mp4");
+});
+
+test("central publishGate blocks provider I/O even when the adapter would allow it", async () => {
+  const rows = new Map<PublicationId, Publication>([[
+    facebookPublicationId,
+    publication(facebookPublicationId, facebookAccountId),
+  ]]);
+  const base = dependencies(rows, new Map());
+  const ungated = createMockProvider({ id: "facebook" });
+  let initializeCalls = 0;
+  let publishCalls = 0;
+  const provider: Provider = {
+    ...ungated,
+    async initializePublication(input) {
+      initializeCalls++;
+      return ungated.initializePublication(input);
+    },
+    async publish(input) {
+      publishCalls++;
+      return ungated.publish(input);
+    },
+  };
+  const blockedEnvelope = makeError(
+    "publish_disabled",
+    "Publishing is disabled (mode=disabled); refused to send to facebook:facebook_handle",
+    { userMessage: "Publishing is disabled in this environment." },
+  );
+
+  const result = await makePublicationDispatchHandler({
+    ...base,
+    providers: { facebook: provider },
+    publishGate: async () => {
+      throw new PublishBlockedError(blockedEnvelope);
+    },
+  })(request(facebookPublicationId, "gated-dispatch"));
+
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.error?.code, "publish_disabled");
+  assert.equal(initializeCalls, 0);
+  assert.equal(publishCalls, 0);
+  assert.equal(rows.get(facebookPublicationId)?.state, "pending");
 });
 
 test("dispatch forwards the rendered caption to both provider phases", async () => {

@@ -9,7 +9,7 @@
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
-    "test": "node --import tsx --test src/components/product-logic.test.ts src/app/api/cron/connection-refresh/route.test.ts",
+    "test": "node --import tsx --test src/components/product-logic.test.ts src/app/api/cron/connection-refresh/route.test.ts src/app/api/health/route.test.ts",
     "clean": "rm -rf .next .turbo dist"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { assertCanPublish } from "@repurpose/config";
 import type { HttpClient } from "@repurpose/config";
 import {
@@ -12,7 +13,6 @@ import {
 } from "@repurpose/contracts";
 import type { TokenVault } from "@repurpose/token-vault";
 
-import { createPkcePair } from "../core/pkce";
 import { newOAuthStateId, type OAuthStore } from "../core/oauth-state";
 import { webhookDedupeKey } from "../core/webhook";
 import type {
@@ -99,17 +99,19 @@ export function createTikTokProvider(cfg: CreateTikTokProviderConfig): Provider 
       if (input.redirectUri !== cfg.app.redirectUri) {
         throw asError(makeError("validation_failed", "TikTok redirect URI must match app config"));
       }
-      const { verifier } = createPkcePair();
       const state = newOAuthStateId();
+      // TikTok's current confidential web flow does not accept PKCE
+      // parameters. The shared transaction schema still requires a
+      // `codeVerifier`, so we store a high-entropy random string that is
+      // never sent to TikTok — it exists only to keep the row shape uniform
+      // across providers. Do not treat this as a security control here.
+      const codeVerifier = randomBytes(32).toString("base64url");
       await cfg.store.put({
         state,
         workspaceId: input.workspaceId,
         userId: input.userId,
         provider,
-        // The shared transaction schema requires a verifier. TikTok's current
-        // confidential web flow does not accept PKCE parameters, so this stays
-        // server-side and preserves the common high-entropy transaction shape.
-        codeVerifier: verifier,
+        codeVerifier,
         redirectUri: input.redirectUri,
         expiresAt: new Date(now().getTime() + stateTtlSeconds * 1_000).toISOString(),
       });

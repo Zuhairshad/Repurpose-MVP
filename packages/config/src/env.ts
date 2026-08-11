@@ -47,3 +47,21 @@ export function getProductDataSource(
   }
   return env.PRODUCT_DATA_SOURCE;
 }
+
+/**
+ * Returns the configured token vault key, requiring it in production.
+ * Prevents a production deploy without TOKEN_VAULT_KEY from silently
+ * degrading token protection until the first OAuth call.
+ */
+export function getTokenVaultKey(
+  source: NodeJS.ProcessEnv = process.env,
+): string {
+  const env = loadEnv(source);
+  if (!env.TOKEN_VAULT_KEY) {
+    if (env.NODE_ENV === "production") {
+      throw new Error("TOKEN_VAULT_KEY is required in production.");
+    }
+    throw new Error("TOKEN_VAULT_KEY is not set.");
+  }
+  return env.TOKEN_VAULT_KEY;
+}

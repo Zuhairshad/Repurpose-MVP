@@ -66,3 +66,12 @@ test("consume() past expiry throws OAuthStateExpiredError", async () => {
   t += 60_000;
   await assert.rejects(() => store.consume("s1"), OAuthStateExpiredError);
 });
+
+test("replay of a consumed-and-expired state reports expiry, not reuse", async () => {
+  let t = new Date("2026-01-01T00:00:00Z").getTime();
+  const store = createInMemoryOAuthStore(() => new Date(t));
+  await store.put(txPayload("s1", "2026-01-01T00:00:30Z"));
+  await store.consume("s1");
+  t += 60_000;
+  await assert.rejects(() => store.consume("s1"), OAuthStateExpiredError);
+});

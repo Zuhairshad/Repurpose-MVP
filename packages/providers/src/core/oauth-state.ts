@@ -61,10 +61,12 @@ export function createInMemoryOAuthStore(now: () => Date = () => new Date()): OA
     async consume(state) {
       const found = map.get(state);
       if (!found) throw new OAuthStateNotFoundError(state);
-      if (found.consumedAt !== null) throw new OAuthStateReusedError(state);
+      // Report expiry ahead of reuse so a replay of an expired-and-consumed
+      // state does not leak whether it was ever consumed.
       if (Date.parse(found.expiresAt) < now().getTime()) {
         throw new OAuthStateExpiredError(state);
       }
+      if (found.consumedAt !== null) throw new OAuthStateReusedError(state);
       const consumed: OAuthTransaction = { ...found, consumedAt: now().toISOString() };
       map.set(state, consumed);
       return consumed;

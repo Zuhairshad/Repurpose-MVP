@@ -35,6 +35,7 @@ import type {
   AssetUrlSigner,
   JobDependencies,
   MediaTransformJobPort,
+  PublishGate,
   WorkflowTriggerRepo,
 } from "./ports";
 
@@ -51,6 +52,7 @@ export interface PostgresJobDependenciesConfig {
   providers: Readonly<Record<string, Provider>>;
   signer: AssetUrlSigner;
   mediaTransforms?: MediaTransformJobPort;
+  publishGate?: PublishGate;
   clock?: () => Date;
 }
 
@@ -335,6 +337,7 @@ export function createPostgresJobDependencies(
     signer: cfg.signer,
     providers: cfg.providers,
     mediaTransforms: cfg.mediaTransforms,
+    publishGate: cfg.publishGate,
     clock,
 
     async readCursor(connectedAccountId) {
