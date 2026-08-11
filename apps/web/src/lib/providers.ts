@@ -4,7 +4,9 @@ import type { ProviderId } from "@repurpose/contracts";
 import {
   createMetaProvider,
   createPostgresOAuthStore,
+  createTikTokProvider,
   type MetaAppConfig,
+  type TikTokAppConfig,
 } from "@repurpose/providers";
 import type { Provider } from "@repurpose/providers";
 
@@ -16,19 +18,23 @@ import { serviceClient } from "./supabase";
  * the token vault, and the persistent `oauth_transactions` store into a
  * `Provider` port implementation.
  *
- * `META_APP_ID` / `META_APP_SECRET` / `META_REDIRECT_URI_INSTAGRAM|FACEBOOK`
- * are read from `process.env` directly; the config CoreSchema will absorb
- * them once the surface stabilises (tracked in status/session-b.md).
+ * Provider app credentials are read from server-only `process.env` directly;
+ * the config CoreSchema will absorb them once the surface stabilises (tracked
+ * through Session B coordination requests).
  */
-export type SupportedProvider = Extract<ProviderId, "instagram" | "facebook">;
+export type SupportedProvider = Extract<ProviderId, "instagram" | "facebook" | "tiktok">;
 
-export const SUPPORTED_PROVIDERS: readonly SupportedProvider[] = ["instagram", "facebook"];
+export const SUPPORTED_PROVIDERS: readonly SupportedProvider[] = [
+  "instagram",
+  "facebook",
+  "tiktok",
+];
 
 export function isSupportedProvider(id: string): id is SupportedProvider {
   return (SUPPORTED_PROVIDERS as readonly string[]).includes(id);
 }
 
-function metaAppConfig(provider: SupportedProvider): MetaAppConfig {
+function metaAppConfig(provider: Extract<SupportedProvider, "instagram" | "facebook">): MetaAppConfig {
   const appId = process.env.META_APP_ID;
   const appSecret = process.env.META_APP_SECRET;
   const redirectUri =
@@ -41,6 +47,40 @@ function metaAppConfig(provider: SupportedProvider): MetaAppConfig {
     );
   }
   return { appId, appSecret, redirectUri };
+}
+
+function tikTokAppConfig(): TikTokAppConfig {
+  const clientKey = process.env.TIKTOK_CLIENT_KEY;
+  const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+  const redirectUri = process.env.TIKTOK_OAUTH_REDIRECT_URL;
+  if (!clientKey || !clientSecret || !redirectUri) {
+    throw new Error(
+      "TikTok OAuth env missing. Require TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, TIKTOK_OAUTH_REDIRECT_URL",
+    );
+  }
+  return { clientKey, clientSecret, redirectUri };
+}
+
+export function isProviderConfigured(provider: SupportedProvider): boolean {
+  if (provider === "tiktok") {
+    return Boolean(
+      process.env.TIKTOK_CLIENT_KEY &&
+        process.env.TIKTOK_CLIENT_SECRET &&
+        process.env.TIKTOK_OAUTH_REDIRECT_URL,
+    );
+  }
+  return Boolean(
+    process.env.META_APP_ID &&
+      process.env.META_APP_SECRET &&
+      (provider === "instagram"
+        ? process.env.META_REDIRECT_URI_INSTAGRAM
+        : process.env.META_REDIRECT_URI_FACEBOOK),
+  );
+}
+
+export function redirectUriFor(provider: SupportedProvider): string {
+  if (provider === "tiktok") return tikTokAppConfig().redirectUri;
+  return metaAppConfig(provider).redirectUri;
 }
 
 function vault(): TokenVault {
@@ -57,10 +97,27 @@ function vault(): TokenVault {
 
 export function providerFor(id: SupportedProvider): Provider {
   const service = serviceClient();
+  if (id === "tiktok") {
+    return createTikTokProvider({
+      app: tikTokAppConfig(),
+      store: createPostgresOAuthStore({ client: service }),
+      vault: vault(),
+      // Production remains fail-closed until A accepts the server-only audit,
+      // verified-prefix, and disclosure/consent request. OAuth/source/status
+      // reads work; Direct Post returns not_implemented before provider I/O.
+      audited: false,
+      verifiedMediaUrlPrefixes: [],
+    });
+  }
   return createMetaProvider({
     provider: id,
     app: metaAppConfig(id),
     store: createPostgresOAuthStore({ client: service }),
     vault: vault(),
   });
+}
+
+/** Queue wiring omits unconfigured adapters so one absent provider cannot break another. */
+export function configuredProviderFor(id: SupportedProvider): Provider | null {
+  return isProviderConfigured(id) ? providerFor(id) : null;
 }

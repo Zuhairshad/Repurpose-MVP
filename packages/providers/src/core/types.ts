@@ -55,6 +55,8 @@ export interface DiscoveredIdentity {
 }
 
 export interface SourceListQuery {
+  /** Workspace context required to construct workspace-bound SourceContent rows. */
+  workspaceId: WorkspaceId;
   cursor: string | null;
   limit: number;
   since: string | null;

@@ -24,7 +24,7 @@ import {
   type MediaTransformJobPort,
 } from "@repurpose/workers";
 
-import { providerFor, SUPPORTED_PROVIDERS } from "@/lib/providers";
+import { configuredProviderFor, SUPPORTED_PROVIDERS } from "@/lib/providers";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -99,7 +99,10 @@ function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
     envelope.name === "publication.dispatch" ||
     envelope.name === "publication.reconcile"
   ) {
-    for (const id of SUPPORTED_PROVIDERS) providers[id] = providerFor(id);
+    for (const id of SUPPORTED_PROVIDERS) {
+      const provider = configuredProviderFor(id);
+      if (provider) providers[id] = provider;
+    }
   }
 
   const signer: AssetUrlSigner = {

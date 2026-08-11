@@ -72,6 +72,7 @@ export function makeSourceIngestHandler(
     const cursor = req.payload.cursor ?? (await deps.readCursor(connectedAccountId));
 
     const page = await provider.listSourceContent(credential, {
+      workspaceId: req.workspaceId,
       cursor,
       limit: 25,
       since: null,

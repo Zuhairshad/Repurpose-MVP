@@ -1,0 +1,9 @@
+{
+  "access_token": "act.tiktok.fixture.access",
+  "expires_in": 86400,
+  "open_id": "open-id-fixture-001",
+  "refresh_expires_in": 31536000,
+  "refresh_token": "rft.tiktok.fixture.refresh",
+  "scope": "user.info.basic,video.list,video.publish,video.upload",
+  "token_type": "Bearer"
+}

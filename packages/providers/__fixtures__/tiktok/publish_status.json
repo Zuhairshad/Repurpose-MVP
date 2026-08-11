@@ -1,0 +1,34 @@
+{
+  "processing": {
+    "data": {
+      "status": "PROCESSING_DOWNLOAD"
+    },
+    "error": {
+      "code": "ok",
+      "message": "",
+      "log_id": "fixture-status-processing"
+    }
+  },
+  "published": {
+    "data": {
+      "status": "PUBLISH_COMPLETE",
+      "publicaly_available_post_id": ["7412345678901234567"]
+    },
+    "error": {
+      "code": "ok",
+      "message": "",
+      "log_id": "fixture-status-complete"
+    }
+  },
+  "failed": {
+    "data": {
+      "status": "FAILED",
+      "fail_reason": "video_pull_failed"
+    },
+    "error": {
+      "code": "ok",
+      "message": "",
+      "log_id": "fixture-status-failed"
+    }
+  }
+}

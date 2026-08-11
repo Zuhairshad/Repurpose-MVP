@@ -3,7 +3,7 @@ import { AuthError, getSessionIdentity, requireIdentity } from "@repurpose/auth"
 import { makeError, type ConnectedAccountId } from "@repurpose/contracts";
 
 import { serviceClient, userClientFromRequest } from "@/lib/supabase";
-import { isSupportedProvider, providerFor } from "@/lib/providers";
+import { isSupportedProvider, providerFor, redirectUriFor } from "@/lib/providers";
 
 export const dynamic = "force-dynamic";
 
@@ -52,10 +52,7 @@ export async function GET(
   try {
     const identity = requireIdentity(await getSessionIdentity(user));
     const p = providerFor(provider);
-    const redirectUri =
-      provider === "instagram"
-        ? process.env.META_REDIRECT_URI_INSTAGRAM!
-        : process.env.META_REDIRECT_URI_FACEBOOK!;
+    const redirectUri = redirectUriFor(provider);
 
     const cred = await p.completeAuthorization({
       workspaceId: identity.workspaceId,

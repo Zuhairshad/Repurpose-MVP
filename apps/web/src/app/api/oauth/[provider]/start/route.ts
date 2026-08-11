@@ -3,7 +3,7 @@ import { AuthError, getSessionIdentity, requireIdentity } from "@repurpose/auth"
 import { makeError } from "@repurpose/contracts";
 
 import { userClientFromRequest } from "@/lib/supabase";
-import { isSupportedProvider, providerFor } from "@/lib/providers";
+import { isSupportedProvider, providerFor, redirectUriFor } from "@/lib/providers";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,7 @@ export async function GET(
       workspaceId: identity.workspaceId,
       userId: identity.userId,
       returnTo,
-      redirectUri: extractRedirectUri(provider as "instagram" | "facebook"),
+      redirectUri: redirectUriFor(provider),
     });
     return NextResponse.redirect(result.authorizeUrl, { status: 302 });
   } catch (err) {
@@ -66,13 +66,4 @@ export async function GET(
       { status: 500 },
     );
   }
-}
-
-function extractRedirectUri(provider: "instagram" | "facebook"): string {
-  const uri =
-    provider === "instagram"
-      ? process.env.META_REDIRECT_URI_INSTAGRAM
-      : process.env.META_REDIRECT_URI_FACEBOOK;
-  if (!uri) throw new Error(`missing META_REDIRECT_URI_${provider.toUpperCase()}`);
-  return uri;
 }

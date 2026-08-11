@@ -399,6 +399,7 @@ test("listSourceContent (instagram) hits /{ig-user-id}/media with cursor", async
     { method: "GET", pathIncludes: `/${IG_USER_ID}/media`, body: mediaList },
   ]);
   const page = await provider.listSourceContent(cred, {
+    workspaceId: WS,
     cursor: "OLD_CURSOR",
     limit: 10,
     since: null,
