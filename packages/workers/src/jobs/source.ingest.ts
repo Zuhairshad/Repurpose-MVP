@@ -111,6 +111,16 @@ export function makeSourceIngestHandler(
         error: { code: "validation_failed", message: "provider source page binding mismatch" },
       };
     }
+    if (page.items.some((item) => item.mediaKind !== "text" && item.primaryAssetId === null)) {
+      return {
+        outcome: "retry" as const,
+        retryAfterSeconds: 60,
+        error: {
+          code: "not_implemented",
+          message: "provider source media acquisition is unavailable",
+        },
+      };
+    }
     try {
       await deps.sources.ingestProviderPage({
         account,

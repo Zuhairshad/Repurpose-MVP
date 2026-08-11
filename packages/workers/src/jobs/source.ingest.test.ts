@@ -148,6 +148,56 @@ test("source ingest retries without advancing when atomic persistence is unavail
   assert.equal(result.error?.code, "not_implemented");
 });
 
+test("source ingest never persists or triggers assetless provider media", async () => {
+  const base = createMockProvider({ id: "instagram" });
+  const provider = {
+    ...base,
+    async listSourceContent() {
+      return {
+        items: [{
+          id: "00000000-0000-4000-8000-000000000304" as SourceContentId,
+          workspaceId,
+          origin: {
+            kind: "provider" as const,
+            provider: "instagram" as const,
+            externalPostId: "assetless-post",
+            url: "https://www.instagram.com/reel/ASSETLESS/",
+          },
+          title: null,
+          caption: null,
+          mediaKind: "video" as const,
+          primaryAssetId: null,
+          ingestedAt: "2026-08-11T00:00:00.000Z",
+          createdAt: "2026-08-11T00:00:00.000Z",
+        } satisfies SourceContent],
+        nextCursor: "next",
+      };
+    },
+  };
+  let persisted = false;
+  const handler = makeSourceIngestHandler({
+    ...unusedDependencies(),
+    accounts: {
+      get: async () => account,
+      getCredential: async () => credential,
+    },
+    providers: { instagram: provider },
+    sources: {
+      get: async () => null,
+      async ingestProviderPage() {
+        persisted = true;
+        return { sourceContentIds: [] };
+      },
+    },
+    readCursor: async () => null,
+  });
+
+  const result = await handler(request("source-assetless"));
+  assert.equal(result.outcome, "retry");
+  assert.equal(result.error?.code, "not_implemented");
+  assert.equal(persisted, false);
+});
+
 function request(idempotencyKey: string) {
   return {
     name: "source.ingest" as const,

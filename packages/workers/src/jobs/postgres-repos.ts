@@ -232,6 +232,7 @@ export function createPostgresJobDependencies(
           title: item.title,
           caption: item.caption,
           media_kind: item.mediaKind,
+          primary_asset_id: item.primaryAssetId,
           ingested_at: item.ingestedAt,
           created_at: item.createdAt,
         };
