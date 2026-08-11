@@ -1,0 +1,29 @@
+# Session A owns the shared spine.
+/package.json                @session-a
+/pnpm-workspace.yaml         @session-a
+/pnpm-lock.yaml              @session-a
+/turbo.json                  @session-a
+/tsconfig.base.json          @session-a
+/vercel.ts                   @session-a
+/.github/                    @session-a
+/docs/                       @session-a
+/packages/contracts/         @session-a
+/packages/config/            @session-a
+/packages/auth/              @session-a
+/packages/db/                @session-a
+/packages/token-vault/       @session-a
+/packages/logging/           @session-a
+/supabase/                   @session-a
+
+# Session B owns provider + worker code.
+/packages/providers/         @session-b
+/packages/workers/           @session-b
+/apps/web/src/app/api/oauth/     @session-b
+/apps/web/src/app/api/webhooks/  @session-b
+/apps/web/src/app/api/cron/      @session-b
+
+# Session C owns the design system and application UI.
+/packages/ui/                @session-c
+/apps/web/src/app/(app)/     @session-c
+/apps/web/src/app/(marketing)/ @session-c
+/apps/web/src/components/    @session-c

@@ -1,0 +1,76 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "agent/**"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH_MODE: disabled
+      TOKEN_VAULT_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run typecheck
+      - run: pnpm turbo run test
+      - run: pnpm turbo run build
+
+  ownership-guard:
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'agent/')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Enforce ownership boundaries for agent branches
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          BASE=$(git merge-base origin/main HEAD)
+          CHANGED=$(git diff --name-only "$BASE" HEAD)
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          # Session A-owned paths that only main may touch.
+          A_ONLY=$(cat <<'EOF'
+          ^package\.json$
+          ^pnpm-lock\.yaml$
+          ^pnpm-workspace\.yaml$
+          ^turbo\.json$
+          ^tsconfig\.base\.json$
+          ^vercel\.ts$
+          ^\.github/
+          ^packages/contracts/
+          ^packages/config/
+          ^packages/auth/
+          ^packages/db/
+          ^packages/token-vault/
+          ^packages/logging/
+          ^docs/
+          EOF
+          )
+
+          VIOLATIONS=""
+          while IFS= read -r pattern; do
+            [ -z "$pattern" ] && continue
+            MATCH=$(echo "$CHANGED" | grep -E "$pattern" || true)
+            if [ -n "$MATCH" ]; then
+              VIOLATIONS+="\n[pattern: $pattern]\n$MATCH"
+            fi
+          done <<< "$A_ONLY"
+
+          if [ -n "$VIOLATIONS" ]; then
+            echo "::error::Branch $BRANCH edited Session A-owned paths. Open a coordination request instead."
+            printf "%b\n" "$VIOLATIONS"
+            exit 1
+          fi

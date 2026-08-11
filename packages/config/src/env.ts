@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+const PublishModeSchema = z.enum(["disabled", "sandbox", "live"]);
+
+const CoreSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  APP_VERSION: z.string().default("0.0.0"),
+  PUBLISH_MODE: PublishModeSchema.default("disabled"),
+  SANDBOX_ALLOWLIST_HANDLES: z.string().default(""),
+  NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  TOKEN_VAULT_KEY: z.string().regex(/^[0-9a-f]{64}$/i).optional(),
+  VERCEL_ENV: z.enum(["development", "preview", "production"]).optional(),
+  CI: z.string().optional(),
+});
+
+export type Env = z.infer<typeof CoreSchema>;
+
+let cached: Env | null = null;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  if (cached) return cached;
+  const parsed = CoreSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(`Invalid environment: ${issues}`);
+  }
+  cached = Object.freeze(parsed.data);
+  return cached;
+}
+
+export function resetEnvCache(): void {
+  cached = null;
+}

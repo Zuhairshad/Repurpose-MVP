@@ -1,0 +1,33 @@
+{
+  "name": "@repurpose/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint",
+    "test": "echo skip",
+    "clean": "rm -rf .next .turbo dist"
+  },
+  "dependencies": {
+    "@repurpose/contracts": "workspace:*",
+    "@repurpose/config": "workspace:*",
+    "@repurpose/logging": "workspace:*",
+    "@repurpose/db": "workspace:*",
+    "@repurpose/auth": "workspace:*",
+    "@repurpose/ui": "workspace:*",
+    "@repurpose/providers": "workspace:*",
+    "@repurpose/token-vault": "workspace:*",
+    "next": "^15.1.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.6.3"
+  }
+}

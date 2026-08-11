@@ -1,0 +1,33 @@
+node_modules
+.pnpm-store
+.turbo
+dist
+build
+.next
+out
+coverage
+
+# env
+.env
+.env.local
+.env.*.local
+
+# system
+.DS_Store
+*.log
+.vercel
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# supabase local
+supabase/.branches
+supabase/.temp
+supabase/logs
+
+# test artifacts
+playwright-report
+test-results
+
+# generated
+packages/db/src/generated

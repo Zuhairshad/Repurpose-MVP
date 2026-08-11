@@ -1,0 +1,25 @@
+{
+  "name": "@repurpose/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "echo skip",
+    "test": "echo skip",
+    "build": "tsc --emitDeclarationOnly --outDir dist",
+    "clean": "rm -rf dist .turbo"
+  },
+  "dependencies": {
+    "@repurpose/contracts": "workspace:*",
+    "@repurpose/config": "workspace:*",
+    "@repurpose/token-vault": "workspace:*",
+    "@repurpose/logging": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}
