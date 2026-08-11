@@ -62,11 +62,12 @@ export function createInMemoryWorkflowTriggerRepo(
         if (cfg.failOutboxAt === index) {
           throw new Error("injected outbox failure");
         }
+        const recipeHash = input.mediaRecipeHashes[destination.connectedAccountId];
         pendingOutbox.push({
           id: id(),
           workspaceId: input.workspaceId,
-          topic: "publication.dispatch",
-          payload: { publicationId },
+          topic: recipeHash ? "media.transform" : "publication.dispatch",
+          payload: recipeHash ? { publicationId, recipeHash } : { publicationId },
           availableAt: input.scheduledFor,
           deliveredAt: null,
           createdAt,

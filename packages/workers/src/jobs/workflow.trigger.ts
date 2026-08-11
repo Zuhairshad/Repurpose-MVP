@@ -2,6 +2,7 @@ import { makeError, type SourceContentId, type WorkflowId } from "@repurpose/con
 
 import type { JobHandler, JobRequest } from "../runtime/envelope";
 import type { JobDependencies } from "./ports";
+import { mediaRecipeRequestForDestination } from "../media/job-service";
 
 /**
  * Fan a single source item out to every exact workflow destination. The
@@ -30,11 +31,31 @@ export function makeWorkflowTriggerHandler(
       return failed("not_found", "source content not found");
     }
 
+    const sourceAsset = source.primaryAssetId
+      ? await deps.assets.get(source.primaryAssetId)
+      : null;
+    if (source.primaryAssetId && (!sourceAsset || sourceAsset.workspaceId !== req.workspaceId)) {
+      return failed("not_found", "source media not found");
+    }
+    let mediaRecipeHashes: Readonly<Record<string, string>> = {};
+    if (sourceAsset) {
+      try {
+        mediaRecipeHashes = Object.fromEntries(workflow.destinations.map((destination) => [
+          destination.connectedAccountId,
+          mediaRecipeRequestForDestination(sourceAsset, destination).recipeHash,
+        ]));
+      } catch {
+        return failed("validation_failed", "source media is not supported by a destination");
+      }
+    }
+
     try {
       await deps.workflowTriggers.trigger({
         workspaceId: req.workspaceId,
         workflow,
         source,
+        sourceAsset,
+        mediaRecipeHashes,
         scheduledFor: deps.clock().toISOString(),
         idempotencyKey: req.idempotencyKey,
       });

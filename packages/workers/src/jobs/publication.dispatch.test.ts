@@ -4,6 +4,8 @@ import {
   makeError,
   type ConnectedAccount,
   type ConnectedAccountId,
+  type MediaAsset,
+  type MediaAssetId,
   type Publication,
   type PublicationId,
   type PublicationState,
@@ -126,6 +128,47 @@ test("a confirmed retry receives a new attempt number and idempotency key", asyn
   assert.deepEqual(claims.map((claim) => claim.attemptNo), [1, 2]);
   assert.notEqual(claims[0]?.idempotencyKey, claims[1]?.idempotencyKey);
   assert.equal(rows.get(instagramPublicationId)?.state, "published");
+});
+
+test("dispatch prefers the publication-specific transformed asset", async () => {
+  const rows = new Map<PublicationId, Publication>([[
+    facebookPublicationId,
+    publication(facebookPublicationId, facebookAccountId),
+  ]]);
+  const deps = dependencies(rows, new Map());
+  const transformedId = "00000000-0000-4000-8000-000000000108" as MediaAssetId;
+  const originalId = "00000000-0000-4000-8000-000000000109" as MediaAssetId;
+  const transformed: MediaAsset = {
+    id: transformedId,
+    workspaceId,
+    sourceContentId,
+    kind: "video",
+    storageKey: "media/transformed.mp4",
+    mimeType: "video/mp4",
+    bytes: 100,
+    width: 1080,
+    height: 1920,
+    durationMs: 10_000,
+    aspectRatio: "9:16",
+    checksum: "a".repeat(64),
+    createdAt: now.toISOString(),
+  };
+  deps.publications.getMediaAssetId = async () => transformedId;
+  deps.sources.get = async () => ({ ...source, primaryAssetId: originalId });
+  deps.assets.get = async (id) => id === transformedId ? transformed : null;
+  let signedStorageKey: string | null = null;
+  deps.signer = {
+    async signAssetUrl(input) {
+      signedStorageKey = input.storageKey;
+      return { url: "https://storage.example/transformed", expiresAt: now.toISOString() };
+    },
+  };
+
+  const result = await makePublicationDispatchHandler(deps)(
+    request(facebookPublicationId, "transformed-asset"),
+  );
+  assert.equal(result.outcome, "succeeded");
+  assert.equal(signedStorageKey, "media/transformed.mp4");
 });
 
 function dependencies(

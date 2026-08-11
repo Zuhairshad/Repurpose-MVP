@@ -14,5 +14,6 @@
  */
 export * from "./runtime";
 export * from "./jobs";
+export * from "./media";
 
 export const WORKERS_PACKAGE_MARKER = "session-b-owns-this" as const;

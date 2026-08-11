@@ -4,15 +4,24 @@ import { makeError } from "@repurpose/contracts";
 import type { Provider } from "@repurpose/providers";
 import {
   asDatabaseClient,
+  createMediaPipeline,
+  createMediaStorage,
+  createMediaTransformJobPort,
+  createPostgresMediaAssetStore,
   createPostgresJobDependencies,
+  createPostgresPublicationMediaCompletion,
   dispatchJob,
+  makeMediaTransformHandler,
   makePublicationDispatchHandler,
   makePublicationReconcileHandler,
   makeSourceIngestHandler,
   makeWorkflowTriggerHandler,
   parseJobRequest,
+  resolveMediaRuntime,
+  type AssetUrlSigner,
   type AnyJobRequest,
   type JobHandlerRegistry,
+  type MediaTransformJobPort,
 } from "@repurpose/workers";
 
 import { providerFor, SUPPORTED_PROVIDERS } from "@/lib/providers";
@@ -83,6 +92,7 @@ export async function POST(
 
 function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
   const client = serviceClient();
+  const database = asDatabaseClient(client);
   const providers: Record<string, Provider> = {};
   if (
     envelope.name === "source.ingest" ||
@@ -92,37 +102,77 @@ function registryFor(envelope: AnyJobRequest): JobHandlerRegistry {
     for (const id of SUPPORTED_PROVIDERS) providers[id] = providerFor(id);
   }
 
-  const dependencies = createPostgresJobDependencies({
-    database: asDatabaseClient(client),
-    providers,
-    signer: {
-      async signAssetUrl({ workspaceId, storageKey, ttlSeconds }) {
-        if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 15 * 60) {
-          throw new Error("asset signed URL TTL must be between 1 and 900 seconds");
-        }
-        const bucket = process.env.MEDIA_STORAGE_BUCKET;
-        if (!bucket) throw new Error("MEDIA_STORAGE_BUCKET is required");
-        const clean = storageKey.replace(/^\/+/, "");
-        if (!clean || clean.includes("..") || /^https?:/i.test(clean)) {
-          throw new Error("invalid media storage key");
-        }
-        const scoped = clean.startsWith(`${workspaceId}/`)
-          ? clean
-          : `${workspaceId}/${clean}`;
-        const { data, error } = await client.storage
-          .from(bucket)
-          .createSignedUrl(scoped, ttlSeconds);
-        if (error || !data?.signedUrl) throw new Error("asset URL signing failed");
-        return {
-          url: data.signedUrl,
-          expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
-        };
-      },
+  const signer: AssetUrlSigner = {
+    async signAssetUrl({ workspaceId, storageKey, ttlSeconds }) {
+      if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 15 * 60) {
+        throw new Error("asset signed URL TTL must be between 1 and 900 seconds");
+      }
+      const bucket = process.env.MEDIA_STORAGE_BUCKET;
+      if (!bucket) throw new Error("MEDIA_STORAGE_BUCKET is required");
+      const clean = storageKey.replace(/^\/+/, "");
+      if (!clean || clean.includes("..") || /^https?:/i.test(clean)) {
+        throw new Error("invalid media storage key");
+      }
+      const scoped = clean.startsWith(`${workspaceId}/`)
+        ? clean
+        : `${workspaceId}/${clean}`;
+      const { data, error } = await client.storage
+        .from(bucket)
+        .createSignedUrl(scoped, ttlSeconds);
+      if (error || !data?.signedUrl) throw new Error("asset URL signing failed");
+      return {
+        url: data.signedUrl,
+        expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+      };
     },
+  };
+  let mediaTransforms: MediaTransformJobPort | undefined;
+  if (envelope.name === "media.transform") {
+    const bucket = process.env.MEDIA_STORAGE_BUCKET;
+    if (!bucket) throw new Error("MEDIA_STORAGE_BUCKET is required");
+    const storage = createMediaStorage({
+      bucket,
+      forWorkspace: (workspaceId) => ({
+        async upload(requestBucket, path, body, options) {
+          const { data, error } = await client.storage
+            .from(requestBucket)
+            .upload(`${workspaceId}/${path}`, body, {
+              contentType: options?.contentType,
+              upsert: options?.upsert,
+              cacheControl: options?.cacheControl,
+            });
+          if (error || !data) throw new Error("media storage upload failed");
+          return { path: data.path };
+        },
+        async createSignedUrl(requestBucket, path, expiresIn) {
+          const { data, error } = await client.storage
+            .from(requestBucket)
+            .createSignedUrl(`${workspaceId}/${path}`, expiresIn);
+          if (error || !data?.signedUrl) throw new Error("media storage signing failed");
+          return data.signedUrl;
+        },
+      }),
+    });
+    mediaTransforms = createMediaTransformJobPort({
+      pipeline: createMediaPipeline({
+        assets: createPostgresMediaAssetStore(database),
+        storage,
+        runtime: resolveMediaRuntime(process.env),
+      }),
+      completion: createPostgresPublicationMediaCompletion(database),
+    });
+  }
+
+  const dependencies = createPostgresJobDependencies({
+    database,
+    providers,
+    signer,
+    mediaTransforms,
   });
 
   return {
     "source.ingest": makeSourceIngestHandler(dependencies),
+    "media.transform": makeMediaTransformHandler(dependencies),
     "workflow.trigger": makeWorkflowTriggerHandler(dependencies),
     "publication.dispatch": makePublicationDispatchHandler(dependencies),
     "publication.reconcile": makePublicationReconcileHandler(dependencies),

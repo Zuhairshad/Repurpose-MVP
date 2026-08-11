@@ -24,6 +24,8 @@ import {
 } from "@repurpose/contracts";
 import type { Provider, ProviderCredentialRef } from "@repurpose/providers";
 
+import type { PublicationMediaCompletion } from "../media/job-service";
+import type { MediaAssetStore } from "../media/pipeline";
 import {
   isRecord,
   requireDatabaseData,
@@ -32,6 +34,7 @@ import {
 import type {
   AssetUrlSigner,
   JobDependencies,
+  MediaTransformJobPort,
   WorkflowTriggerRepo,
 } from "./ports";
 
@@ -47,6 +50,7 @@ export interface PostgresJobDependenciesConfig {
   database: DatabaseClient;
   providers: Readonly<Record<string, Provider>>;
   signer: AssetUrlSigner;
+  mediaTransforms?: MediaTransformJobPort;
   clock?: () => Date;
 }
 
@@ -121,6 +125,19 @@ export function createPostgresJobDependencies(
       const data = requireDatabaseData(result, "publications.getContainerId");
       if (data === null) return null;
       return nullableString(expectRecord(data, "publication").provider_container_id);
+    },
+
+    async getMediaAssetId(id: PublicationId): Promise<MediaAssetId | null> {
+      // Read before any provider side effect. Until A's CP4 migration adds the
+      // column, transformed publication dispatch fails closed.
+      const result = await db
+        .from("publications")
+        .select("media_asset_id")
+        .eq("id", id)
+        .maybeSingle();
+      const data = requireDatabaseData(result, "publications.getMediaAssetId");
+      if (data === null) return null;
+      return nullableString(expectRecord(data, "publication").media_asset_id) as MediaAssetId | null;
     },
   };
 
@@ -232,6 +249,7 @@ export function createPostgresJobDependencies(
         p_source_content_id: input.source.id,
         p_scheduled_for: input.scheduledFor,
         p_idempotency_key: input.idempotencyKey,
+        p_media_recipe_hashes: input.mediaRecipeHashes,
       });
       const data = requireDatabaseData(result, "create_workflow_publications_and_outbox");
       const rows = expectArray(data, "workflow trigger result");
@@ -254,6 +272,7 @@ export function createPostgresJobDependencies(
     workflowTriggers,
     signer: cfg.signer,
     providers: cfg.providers,
+    mediaTransforms: cfg.mediaTransforms,
     clock,
 
     async readCursor(connectedAccountId) {
@@ -279,6 +298,113 @@ export function createPostgresJobDependencies(
         { onConflict: "connected_account_id" },
       );
       requireDatabaseData(result, "ingest_cursors.write");
+    },
+  };
+}
+
+export function createPostgresMediaAssetStore(
+  database: DatabaseClient,
+  clock: () => Date = () => new Date(),
+): MediaAssetStore {
+  const findAsset = async (column: string, value: string, workspaceId: WorkspaceId) => {
+    const result = await database
+      .from("media_assets")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .eq(column, value)
+      .maybeSingle();
+    const data = requireDatabaseData(result, `media_assets.findBy.${column}`);
+    return data === null ? null : mapMediaAsset(expectRecord(data, "media asset"));
+  };
+  return {
+    async findByRecipeHash(workspaceId, recipeHash) {
+      const result = await database
+        .from("media_asset_variants")
+        .select("media_asset_id")
+        .eq("workspace_id", workspaceId)
+        .eq("recipe_hash", recipeHash)
+        .maybeSingle();
+      const data = requireDatabaseData(result, "media_asset_variants.find");
+      if (data === null) return null;
+      const assetId = requiredString(
+        expectRecord(data, "media asset variant").media_asset_id,
+        "media_asset_id",
+      );
+      return findAsset("id", assetId, workspaceId);
+    },
+
+    findByStorageKey(workspaceId, storageKey) {
+      return findAsset("storage_key", storageKey, workspaceId);
+    },
+
+    findByChecksum(workspaceId, checksum) {
+      return findAsset("checksum", checksum, workspaceId);
+    },
+
+    async create(input) {
+      const result = await database.from("media_assets").insert({
+        workspace_id: input.workspaceId,
+        source_content_id: input.sourceContentId,
+        kind: input.kind,
+        storage_key: input.storageKey,
+        mime_type: input.mimeType,
+        bytes: input.bytes,
+        width: input.width,
+        height: input.height,
+        duration_ms: input.durationMs,
+        aspect_ratio: input.aspectRatio,
+        checksum: input.checksum,
+        created_at: clock().toISOString(),
+      }).select("*").single();
+      if (result.error?.code === "23505") {
+        const replay = await findAsset("checksum", input.checksum, input.workspaceId);
+        if (replay) return replay;
+      }
+      const data = requireDatabaseData(result, "media_assets.create");
+      return mapMediaAsset(expectRecord(data, "media asset"));
+    },
+
+    async linkRecipe(input) {
+      const result = await database.from("media_asset_variants").insert({
+        workspace_id: input.workspaceId,
+        recipe_hash: input.recipeHash,
+        media_asset_id: input.assetId,
+        created_at: clock().toISOString(),
+      });
+      if (result.error?.code !== "23505") {
+        requireDatabaseData(result, "media_asset_variants.link");
+        return;
+      }
+      const existing = await database
+        .from("media_asset_variants")
+        .select("media_asset_id")
+        .eq("workspace_id", input.workspaceId)
+        .eq("recipe_hash", input.recipeHash)
+        .maybeSingle();
+      const data = requireDatabaseData(existing, "media_asset_variants.replay");
+      const existingId = data === null
+        ? null
+        : nullableString(expectRecord(data, "media asset variant").media_asset_id);
+      if (existingId !== input.assetId) {
+        throw new Error("media recipe is already linked to a different asset");
+      }
+    },
+  };
+}
+
+export function createPostgresPublicationMediaCompletion(
+  database: DatabaseClient,
+): PublicationMediaCompletion {
+  return {
+    async complete(input) {
+      const result = await database.rpc("complete_publication_media_transform", {
+        p_workspace_id: input.workspaceId,
+        p_publication_id: input.publicationId,
+        p_media_asset_id: input.mediaAssetId,
+        p_recipe_hash: input.recipeHash,
+        p_idempotency_key: input.idempotencyKey,
+      });
+      requireDatabaseData(result, "complete_publication_media_transform");
     },
   };
 }

@@ -68,9 +68,19 @@ export function makePublicationDispatchHandler(
       return fail("not_found", `source ${pub.sourceContentId} not found`);
     }
 
-    const primaryAsset = source.primaryAssetId
-      ? await deps.assets.get(source.primaryAssetId)
+    let publicationMediaAssetId = null;
+    try {
+      publicationMediaAssetId = await deps.publications.getMediaAssetId?.(pub.id) ?? null;
+    } catch {
+      return persistenceUnavailable();
+    }
+    const selectedAssetId = publicationMediaAssetId ?? source.primaryAssetId;
+    const primaryAsset = selectedAssetId
+      ? await deps.assets.get(selectedAssetId)
       : null;
+    if (selectedAssetId && !primaryAsset) {
+      return fail("not_found", "source asset not found");
+    }
     if (primaryAsset && primaryAsset.workspaceId !== pub.workspaceId) {
       return fail("not_found", "source asset not found");
     }
@@ -82,14 +92,7 @@ export function makePublicationDispatchHandler(
     try {
       containerId = await deps.publications.getContainerId(pub.id);
     } catch {
-      return {
-        outcome: "retry" as const,
-        retryAfterSeconds: 60,
-        error: makeError("internal_error", "publication persistence is unavailable", {
-          userMessage: "Publishing is temporarily unavailable. It will be retried.",
-          retryable: true,
-        }),
-      };
+      return persistenceUnavailable();
     }
     if (containerId && pub.state === "processing") {
       // A prior publish call may have succeeded before its response was lost.
@@ -218,6 +221,17 @@ export function makePublicationDispatchHandler(
         ? { outcome: "retry" as const, retryAfterSeconds: 60, error: envelope }
         : { outcome: "failed" as const, error: envelope };
     }
+  };
+}
+
+function persistenceUnavailable() {
+  return {
+    outcome: "retry" as const,
+    retryAfterSeconds: 60,
+    error: makeError("internal_error", "publication persistence is unavailable", {
+      userMessage: "Publishing is temporarily unavailable. It will be retried.",
+      retryable: true,
+    }),
   };
 }
 

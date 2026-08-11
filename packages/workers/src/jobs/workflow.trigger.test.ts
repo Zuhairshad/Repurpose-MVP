@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type {
   ConnectedAccountId,
+  MediaAsset,
+  MediaAssetId,
   SourceContent,
   SourceContentId,
   Workflow,
@@ -99,6 +101,44 @@ test("two destinations create two publications and two outbox rows", async () =>
     [...repo.outbox.values()].map((item) => item.topic),
     ["publication.dispatch", "publication.dispatch"],
   );
+});
+
+test("media-bearing publications route through deterministic transforms", async () => {
+  let sequence = 0;
+  const repo = createInMemoryWorkflowTriggerRepo({
+    id: () => `media-${++sequence}`,
+    now: () => now,
+  });
+  const deps = dependencies(repo);
+  const assetId = "00000000-0000-4000-8000-000000000020" as MediaAssetId;
+  const mediaAsset: MediaAsset = {
+    id: assetId,
+    workspaceId,
+    sourceContentId,
+    kind: "video",
+    storageKey: "media/source.mp4",
+    mimeType: "video/mp4",
+    bytes: 100,
+    width: 1920,
+    height: 1080,
+    durationMs: 10_000,
+    aspectRatio: "16:9",
+    checksum: "b".repeat(64),
+    createdAt: now.toISOString(),
+  };
+  deps.sources.get = async () => ({ ...source, primaryAssetId: assetId });
+  deps.assets = { get: async (id) => id === assetId ? mediaAsset : null };
+
+  const result = await makeWorkflowTriggerHandler(deps)(request("media-trigger"));
+
+  assert.equal(result.outcome, "succeeded");
+  assert.deepEqual([...repo.outbox.values()].map((item) => item.topic), [
+    "media.transform",
+    "media.transform",
+  ]);
+  for (const row of repo.outbox.values()) {
+    assert.match(String(row.payload.recipeHash), /^[a-f0-9]{64}$/);
+  }
 });
 
 test("outbox failure rolls the publication batch back", async () => {

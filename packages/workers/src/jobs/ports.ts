@@ -1,6 +1,7 @@
 import type {
   ConnectedAccount,
   ConnectedAccountId,
+  DestinationBinding,
   DestinationSettings,
   ErrorEnvelope,
   MediaAsset,
@@ -40,6 +41,8 @@ export interface PublicationRepo {
     containerId: string;
   }): Promise<void>;
   getContainerId(id: PublicationId): Promise<string | null>;
+  /** Added by the CP4 migration; Postgres reads fail closed until it lands. */
+  getMediaAssetId?(id: PublicationId): Promise<MediaAssetId | null>;
 }
 
 export interface WorkflowRepo {
@@ -90,6 +93,8 @@ export interface WorkflowTriggerRepo {
     workspaceId: WorkspaceId;
     workflow: Workflow;
     source: SourceContent;
+    sourceAsset: MediaAsset | null;
+    mediaRecipeHashes: Readonly<Record<string, string>>;
     scheduledFor: string;
     idempotencyKey: string;
   }): Promise<{ publicationIds: readonly PublicationId[] }>;
@@ -108,6 +113,19 @@ export interface AssetUrlSigner {
   }): Promise<{ url: string; expiresAt: string }>;
 }
 
+export interface MediaTransformJobPort {
+  transformAndEnqueue(input: {
+    workspaceId: WorkspaceId;
+    publication: Publication;
+    source: SourceContent;
+    sourceAsset: MediaAsset;
+    destination: DestinationBinding;
+    sourceUrl: string;
+    expectedRecipeHash: string;
+    idempotencyKey: string;
+  }): Promise<{ asset: MediaAsset; recipeHash: string; reused: boolean }>;
+}
+
 /** Registry passed to every job handler. */
 export interface JobDependencies {
   publications: PublicationRepo;
@@ -119,5 +137,6 @@ export interface JobDependencies {
   workflowTriggers: WorkflowTriggerRepo;
   signer: AssetUrlSigner;
   providers: Readonly<Record<string, Provider>>;
+  mediaTransforms?: MediaTransformJobPort;
   clock: () => Date;
 }
