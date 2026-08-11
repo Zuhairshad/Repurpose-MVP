@@ -12,6 +12,7 @@ export interface ProviderErrorInput {
   status?: number;
   retryAfterSeconds?: number;
   providerCode?: string;
+  /** Untrusted provider diagnostic; accepted for classification but never surfaced verbatim. */
   message?: string;
   cause?: unknown;
 }
@@ -22,7 +23,7 @@ export interface ProviderErrorInput {
  * so upstream code can switch on ErrorCode alone.
  */
 export function normalizeProviderError(input: ProviderErrorInput): ErrorEnvelope {
-  const { provider, status, retryAfterSeconds, providerCode, cause, message } = input;
+  const { provider, status, retryAfterSeconds, providerCode, cause } = input;
   const providerHint = providerCode ?? null;
 
   if (cause instanceof HostnameNotAllowedError) {
@@ -105,14 +106,14 @@ export function normalizeProviderError(input: ProviderErrorInput): ErrorEnvelope
     });
   }
   if (status !== undefined && status >= 400) {
-    return makeError("validation_failed", message ?? `${provider} rejected request`, {
+    return makeError("validation_failed", `${provider} rejected request`, {
       userMessage: "The provider rejected the request as invalid.",
       retryable: false,
       providerHint,
     });
   }
 
-  return makeError("provider_error", message ?? `${provider} unknown error`, {
+  return makeError("provider_error", `${provider} unknown error`, {
     userMessage: "Something went wrong talking to the provider.",
     retryable: true,
     providerHint,

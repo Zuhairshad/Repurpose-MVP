@@ -1,8 +1,10 @@
 import { makeError, type PublicationId } from "@repurpose/contracts";
 
 import type { JobHandler, JobRequest } from "../runtime/envelope";
+import { retryAfterSecondsFromEnvelope } from "../runtime/retry";
 import { publicationMachine } from "../runtime/state-machine";
 import type { JobDependencies } from "./ports";
+import { providerErrorEnvelope } from "./provider-errors";
 
 /**
  * For publications sitting in `processing` or `scheduled`, ask the provider
@@ -68,7 +70,16 @@ export function makePublicationReconcileHandler(
     const credential = await deps.accounts.getCredential(pub.connectedAccountId);
     if (!credential) return { outcome: "succeeded" as const };
 
-    const status = await provider.getPublicationStatus(credential, containerId);
+    let status;
+    try {
+      status = await provider.getPublicationStatus(credential, containerId);
+    } catch (error) {
+      status = {
+        providerPostId: null,
+        state: "failed" as const,
+        error: providerErrorEnvelope(error, "provider status reconciliation failed"),
+      };
+    }
 
     if (status.state === "published") {
       if (publicationMachine.canTransition(pub.state, "published")) {
@@ -84,6 +95,13 @@ export function makePublicationReconcileHandler(
     }
 
     if (status.state === "failed") {
+      if (status.error?.retryable) {
+        return {
+          outcome: "retry" as const,
+          retryAfterSeconds: retryAfterSecondsFromEnvelope(status.error, 60),
+          error: status.error,
+        };
+      }
       if (publicationMachine.canTransition(pub.state, "failed")) {
         await deps.publications.updateState({
           id: pub.id,

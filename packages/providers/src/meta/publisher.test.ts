@@ -386,10 +386,12 @@ test("publish surfaces container ERROR as provider_error", async () => {
           templateId: null,
         },
         idempotencyKey: "idem-e",
-      }),
+    }),
     (err: unknown) => {
       const e = err as Error & { envelope?: { code?: string } };
-      return e.envelope?.code === "provider_error";
+      assert.equal(e.envelope?.code, "provider_error");
+      assert.doesNotMatch(JSON.stringify(e.envelope), /Media upload failed/);
+      return true;
     },
   );
 });
@@ -405,6 +407,11 @@ test("listSourceContent (instagram) hits /{ig-user-id}/media with cursor", async
     since: null,
   });
   assert.equal(page.nextCursor, "MjU");
+  assert.equal(page.items.length, 2);
+  assert.deepEqual(page.items.map((item) => item.mediaKind), ["video", "image"]);
+  assert.equal(page.items[0]?.workspaceId, WS);
+  assert.equal(page.items[0]?.origin.kind, "provider");
+  assert.doesNotMatch(JSON.stringify(page.items), /media_url|ttl=short/);
   const mediaCall = calls.find((c) => c.url.includes(`/${IG_USER_ID}/media`));
   assert.ok(mediaCall);
   assert.ok(mediaCall!.url.includes("after=OLD_CURSOR"));

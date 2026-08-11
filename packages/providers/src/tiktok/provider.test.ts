@@ -29,7 +29,7 @@ const oauth = fixture<unknown>("oauth.json");
 const me = fixture<unknown>("me.json");
 const creatorInfo = fixture<unknown>("creator_info.json");
 const publishInit = fixture<{ direct_post: unknown }>("publish_init.json");
-const publishStatus = fixture<{ published: unknown }>("publish_status.json");
+const publishStatus = fixture<{ published: unknown; failed: unknown }>("publish_status.json");
 const videosList = fixture<unknown>("videos_list.json");
 
 const KEY_HEX = "a".repeat(64);
@@ -201,6 +201,19 @@ test("Direct Post queries creator-info immediately before init and reconciles st
   const status = await provider.getPublicationStatus(credential, initialized.containerId);
   assert.equal(status.state, "published");
   assert.equal(status.providerPostId, "7412345678901234567");
+});
+
+test("failed publish status does not retain the raw provider reason", async () => {
+  const { provider, credential } = await providerWithCredential([{
+    method: "POST",
+    path: "/v2/post/publish/status/fetch/",
+    body: publishStatus.failed,
+  }]);
+
+  const status = await provider.getPublicationStatus(credential, "v_pub_file~v2.failed");
+  assert.equal(status.state, "failed");
+  assert.equal(status.error?.code, "provider_error");
+  assert.doesNotMatch(JSON.stringify(status.error), /video_pull_failed/);
 });
 
 test("source listing maps cursor and provider metadata into workspace-bound content", async () => {

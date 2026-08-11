@@ -3,6 +3,8 @@ import type {
   ConnectedAccount,
   ErrorEnvelope,
   ProviderId,
+  SourceContent,
+  SourceContentId,
   UserId,
   WorkspaceId,
 } from "@repurpose/contracts";
@@ -291,8 +293,41 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
           after: query.cursor,
           limit: query.limit,
         });
+        const sinceMs = query.since === null ? null : Date.parse(query.since);
+        if (sinceMs !== null && !Number.isFinite(sinceMs)) {
+          throw asError(makeError("validation_failed", "invalid source-list since timestamp"));
+        }
+        const ingestedAt = now().toISOString();
+        const items = page.data.flatMap((item): SourceContent[] => {
+          if (!item.permalink) return [];
+          const createdMs = item.timestamp ? Date.parse(item.timestamp) : Number.NaN;
+          if (sinceMs !== null && Number.isFinite(createdMs) && createdMs < sinceMs) return [];
+          return [{
+            id: `${provider}:${credential.externalId}:${item.id}` as SourceContentId,
+            workspaceId: query.workspaceId,
+            origin: {
+              kind: "provider",
+              provider,
+              externalPostId: item.id,
+              url: item.permalink,
+            },
+            title: null,
+            caption: item.caption ?? null,
+            mediaKind:
+              item.media_type === "IMAGE"
+                ? "image"
+                : item.media_type === "VIDEO"
+                  ? "video"
+                  : "carousel",
+            primaryAssetId: null,
+            ingestedAt,
+            createdAt: Number.isFinite(createdMs)
+              ? new Date(createdMs).toISOString()
+              : ingestedAt,
+          }];
+        });
         return {
-          items: [],
+          items,
           nextCursor: page.paging?.cursors?.after ?? null,
         };
       } catch (err) {
@@ -538,7 +573,7 @@ export function createMetaProvider(cfg: CreateMetaProviderConfig): Provider {
           if (status.status_code === "FINISHED") break;
           if (status.status_code === "ERROR" || status.status_code === "EXPIRED") {
             throw asError(
-              makeError("provider_error", `container ${status.status_code}: ${status.status ?? ""}`, {
+              makeError("provider_error", `container ${status.status_code}`, {
                 retryable: false,
               }),
             );

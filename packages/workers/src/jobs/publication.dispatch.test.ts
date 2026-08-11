@@ -102,7 +102,10 @@ test("a confirmed retry receives a new attempt number and idempotency key", asyn
     async initializePublication(input) {
       initializeCalls++;
       if (initializeCalls === 1) {
-        const envelope = makeError("provider_error", "temporary failure", { retryable: true });
+        const envelope = makeError("rate_limited", "temporary failure", {
+          retryable: true,
+          fields: { retryAfterSeconds: "42" },
+        });
         const error = new Error(envelope.message) as Error & { envelope: typeof envelope };
         error.envelope = envelope;
         throw error;
@@ -123,7 +126,9 @@ test("a confirmed retry receives a new attempt number and idempotency key", asyn
   };
   const handler = makePublicationDispatchHandler(deps);
 
-  assert.equal((await handler(request(instagramPublicationId, "delivery", 0))).outcome, "retry");
+  const first = await handler(request(instagramPublicationId, "delivery", 0));
+  assert.equal(first.outcome, "retry");
+  assert.equal(first.retryAfterSeconds, 42);
   assert.equal((await handler(request(instagramPublicationId, "delivery", 1))).outcome, "succeeded");
   assert.deepEqual(claims.map((claim) => claim.attemptNo), [1, 2]);
   assert.notEqual(claims[0]?.idempotencyKey, claims[1]?.idempotencyKey);

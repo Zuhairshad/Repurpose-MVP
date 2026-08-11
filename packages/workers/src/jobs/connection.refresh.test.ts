@@ -73,7 +73,10 @@ test("connection refresh retries transient provider failure without changing hea
     async verifyConnection() {
       return {
         ok: false as const,
-        error: makeError("provider_error", "temporary", { retryable: true }),
+        error: makeError("rate_limited", "temporary", {
+          retryable: true,
+          fields: { retryAfterSeconds: "42" },
+        }),
       };
     },
   };
@@ -83,6 +86,32 @@ test("connection refresh retries transient provider failure without changing hea
     clock: () => at,
   })(request());
   assert.equal(result.outcome, "retry");
+  assert.equal(result.retryAfterSeconds, 42);
+  assert.equal(marks.length, 0);
+});
+
+test("connection refresh converts a thrown local limiter error into a retry", async () => {
+  const marks: Parameters<NonNullable<ConnectedAccountRepo["markVerification"]>>[0][] = [];
+  const base = createMockProvider({ id: "instagram" });
+  const envelope = makeError("rate_limited", "local burst limit", {
+    retryable: true,
+    fields: { retryAfterSeconds: "7" },
+  });
+  const provider = {
+    ...base,
+    async verifyConnection(): Promise<never> {
+      const error = new Error(envelope.message) as Error & { envelope: typeof envelope };
+      error.envelope = envelope;
+      throw error;
+    },
+  };
+  const result = await makeConnectionRefreshHandler({
+    accounts: accountRepo(marks),
+    providers: { instagram: provider },
+    clock: () => at,
+  })(request());
+  assert.equal(result.outcome, "retry");
+  assert.equal(result.retryAfterSeconds, 7);
   assert.equal(marks.length, 0);
 });
 

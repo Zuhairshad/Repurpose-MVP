@@ -7,4 +7,5 @@ export * from "./workflow.trigger";
 export * from "./workflow-trigger.in-memory";
 export * from "./webhook.process";
 export * from "./connection.refresh";
+export * from "./provider-errors";
 export * from "./postgres-repos";

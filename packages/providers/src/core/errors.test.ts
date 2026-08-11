@@ -32,10 +32,15 @@ test("5xx -> provider_error (retryable)", () => {
   assert.equal(env.retryable, true);
 });
 
-test("4xx (non-mapped) -> validation_failed", () => {
-  const env = normalizeProviderError({ provider: "instagram", status: 422, message: "bad payload" });
+test("4xx (non-mapped) -> validation_failed without retaining provider diagnostics", () => {
+  const providerDiagnostic = "bad payload containing https://signed.example.test/?token=secret";
+  const env = normalizeProviderError({
+    provider: "instagram",
+    status: 422,
+    message: providerDiagnostic,
+  });
   assert.equal(env.code, "validation_failed");
-  assert.match(env.message, /bad payload/);
+  assert.doesNotMatch(JSON.stringify(env), /signed\.example|token=secret/);
 });
 
 test("private address block causes provider_error non-retryable", () => {

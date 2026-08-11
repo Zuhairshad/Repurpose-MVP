@@ -349,7 +349,7 @@ export function createTikTokProvider(cfg: CreateTikTokProviderConfig): Provider 
           return {
             providerPostId: null,
             state: "failed",
-            error: makeError("provider_error", status.failReason ?? "TikTok publish failed", {
+            error: makeError("provider_error", "TikTok publish failed", {
               retryable: false,
             }),
           };

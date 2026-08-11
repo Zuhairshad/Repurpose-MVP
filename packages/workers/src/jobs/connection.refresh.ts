@@ -1,7 +1,9 @@
 import type { ConnectedAccountId } from "@repurpose/contracts";
 
 import type { JobHandler, JobRequest } from "../runtime/envelope";
+import { retryAfterSecondsFromEnvelope } from "../runtime/retry";
 import type { JobDependencies } from "./ports";
+import { providerErrorEnvelope } from "./provider-errors";
 
 /** Verify provider identity/credential health and persist only the coarse state. */
 export function makeConnectionRefreshHandler(
@@ -22,7 +24,19 @@ export function makeConnectionRefreshHandler(
       };
     }
 
-    const result = await provider.verifyConnection(account, credential);
+    let result;
+    try {
+      result = await provider.verifyConnection(account, credential);
+    } catch (error) {
+      const envelope = providerErrorEnvelope(error, "provider verification failed");
+      return envelope.retryable
+        ? {
+            outcome: "retry" as const,
+            retryAfterSeconds: retryAfterSecondsFromEnvelope(envelope, 60),
+            error: envelope,
+          }
+        : { outcome: "failed" as const, error: envelope };
+    }
     if (result.ok) {
       await deps.accounts.markVerification({
         id: accountId,
@@ -44,7 +58,7 @@ export function makeConnectionRefreshHandler(
     if (result.error.retryable) {
       return {
         outcome: "retry" as const,
-        retryAfterSeconds: 60,
+        retryAfterSeconds: retryAfterSecondsFromEnvelope(result.error, 60),
         error: { code: result.error.code, message: "provider verification is unavailable" },
       };
     }

@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeBackoffMs, isTerminalAttempt, defaultRetryPolicy } from "./retry";
+import { makeError } from "@repurpose/contracts";
+import {
+  computeBackoffMs,
+  isTerminalAttempt,
+  defaultRetryPolicy,
+  retryAfterSecondsFromEnvelope,
+} from "./retry";
 
 test("Retry-After wins when provided", () => {
   const ms = computeBackoffMs(defaultRetryPolicy, 3, 42);
@@ -31,4 +37,28 @@ test("jitter stays inside [0.5x, 1.0x] of the exponent", () => {
 test("isTerminalAttempt at maxAttempts-1 returns true", () => {
   assert.ok(isTerminalAttempt({ ...defaultRetryPolicy, maxAttempts: 3 }, 2));
   assert.ok(!isTerminalAttempt({ ...defaultRetryPolicy, maxAttempts: 3 }, 1));
+});
+
+test("normalized provider Retry-After wins and is bounded", () => {
+  const error = makeError("rate_limited", "busy", {
+    retryable: true,
+    fields: { retryAfterSeconds: "42" },
+  });
+  assert.equal(retryAfterSecondsFromEnvelope(error, 60), 42);
+  assert.equal(
+    retryAfterSecondsFromEnvelope(
+      { ...error, fields: { retryAfterSeconds: "3600" } },
+      60,
+      300,
+    ),
+    300,
+  );
+});
+
+test("invalid normalized Retry-After uses the bounded fallback", () => {
+  const error = makeError("rate_limited", "busy", {
+    retryable: true,
+    fields: { retryAfterSeconds: "1.5" },
+  });
+  assert.equal(retryAfterSecondsFromEnvelope(error, 60), 60);
 });

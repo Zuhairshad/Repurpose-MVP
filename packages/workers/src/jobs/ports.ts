@@ -62,6 +62,16 @@ export interface ConnectedAccountRepo {
 
 export interface SourceContentRepo {
   get(id: SourceContentId): Promise<SourceContent | null>;
+  /**
+   * Atomically persists a provider page, advances its cursor, and enqueues
+   * matching workflow triggers. Production targets a service-role RPC.
+   */
+  ingestProviderPage?(input: {
+    account: ConnectedAccount;
+    items: readonly SourceContent[];
+    nextCursor: string | null;
+    checkpointAt: string;
+  }): Promise<{ sourceContentIds: readonly SourceContentId[] }>;
 }
 
 export interface MediaAssetRepo {

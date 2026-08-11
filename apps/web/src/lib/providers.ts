@@ -3,8 +3,11 @@ import { createSupabaseVault, type TokenVault } from "@repurpose/token-vault";
 import type { ProviderId } from "@repurpose/contracts";
 import {
   createMetaProvider,
+  createProviderRateLimiter,
   createPostgresOAuthStore,
   createTikTokProvider,
+  DEFAULT_PROVIDER_RATE_LIMIT_POLICY,
+  withProviderRateLimit,
   type MetaAppConfig,
   type TikTokAppConfig,
 } from "@repurpose/providers";
@@ -29,6 +32,12 @@ export const SUPPORTED_PROVIDERS: readonly SupportedProvider[] = [
   "facebook",
   "tiktok",
 ];
+
+// Shared for the lifetime of this server process so constructing a Provider
+// per request cannot reset the local provider/account burst guards.
+const providerRateLimiter = createProviderRateLimiter(
+  DEFAULT_PROVIDER_RATE_LIMIT_POLICY,
+);
 
 export function isSupportedProvider(id: string): id is SupportedProvider {
   return (SUPPORTED_PROVIDERS as readonly string[]).includes(id);
@@ -98,23 +107,29 @@ function vault(): TokenVault {
 export function providerFor(id: SupportedProvider): Provider {
   const service = serviceClient();
   if (id === "tiktok") {
-    return createTikTokProvider({
-      app: tikTokAppConfig(),
+    return withProviderRateLimit(
+      createTikTokProvider({
+        app: tikTokAppConfig(),
+        store: createPostgresOAuthStore({ client: service }),
+        vault: vault(),
+        // Production remains fail-closed until A accepts the server-only audit,
+        // verified-prefix, and disclosure/consent request. OAuth/source/status
+        // reads work; Direct Post returns not_implemented before provider I/O.
+        audited: false,
+        verifiedMediaUrlPrefixes: [],
+      }),
+      providerRateLimiter,
+    );
+  }
+  return withProviderRateLimit(
+    createMetaProvider({
+      provider: id,
+      app: metaAppConfig(id),
       store: createPostgresOAuthStore({ client: service }),
       vault: vault(),
-      // Production remains fail-closed until A accepts the server-only audit,
-      // verified-prefix, and disclosure/consent request. OAuth/source/status
-      // reads work; Direct Post returns not_implemented before provider I/O.
-      audited: false,
-      verifiedMediaUrlPrefixes: [],
-    });
-  }
-  return createMetaProvider({
-    provider: id,
-    app: metaAppConfig(id),
-    store: createPostgresOAuthStore({ client: service }),
-    vault: vault(),
-  });
+    }),
+    providerRateLimiter,
+  );
 }
 
 /** Queue wiring omits unconfigured adapters so one absent provider cannot break another. */

@@ -4,6 +4,7 @@ import { makeError, type ErrorEnvelope } from "@repurpose/contracts";
 import type { JobHandler, JobRequest } from "../runtime/envelope";
 import { publicationMachine } from "../runtime/state-machine";
 import { idempotencyKey } from "../runtime/idempotency";
+import { retryAfterSecondsFromEnvelope } from "../runtime/retry";
 import type { JobDependencies } from "./ports";
 
 /**
@@ -219,7 +220,11 @@ export function makePublicationDispatchHandler(
         error: envelope,
       });
       return retriable
-        ? { outcome: "retry" as const, retryAfterSeconds: 60, error: envelope }
+        ? {
+            outcome: "retry" as const,
+            retryAfterSeconds: retryAfterSecondsFromEnvelope(envelope, 60),
+            error: envelope,
+          }
         : { outcome: "failed" as const, error: envelope };
     }
   };
@@ -252,13 +257,14 @@ function fail(
   };
 }
 
-function toEnvelope(err: unknown): ErrorEnvelope {
-  const e = err as Error & { envelope?: ErrorEnvelope };
-  if (e?.envelope?.code) return e.envelope;
-  return makeError("internal_error", "worker dependency failed", {
-    userMessage: "Publishing is temporarily unavailable. It will be retried.",
-    retryable: true,
-  });
+function toEnvelope(error: unknown): ErrorEnvelope {
+  const envelope = (error as Error & { envelope?: ErrorEnvelope })?.envelope;
+  return envelope?.code
+    ? envelope
+    : makeError("internal_error", "worker dependency failed", {
+        userMessage: "Publishing is temporarily unavailable. It will be retried.",
+        retryable: true,
+      });
 }
 
 function isRetriable(env: ErrorEnvelope): boolean {

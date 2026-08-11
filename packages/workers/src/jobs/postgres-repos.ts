@@ -211,6 +211,49 @@ export function createPostgresJobDependencies(
       const data = requireDatabaseData(result, "source_contents.get");
       return data === null ? null : mapSourceContent(expectRecord(data, "source content"));
     },
+
+    async ingestProviderPage(input: {
+      account: ConnectedAccount;
+      items: readonly SourceContent[];
+      nextCursor: string | null;
+      checkpointAt: string;
+    }): Promise<{ sourceContentIds: readonly SourceContentId[] }> {
+      const items = input.items.map((item) => {
+        if (
+          item.workspaceId !== input.account.workspaceId ||
+          item.origin.kind !== "provider" ||
+          item.origin.provider !== input.account.provider
+        ) {
+          throw new Error("source ingest item binding mismatch");
+        }
+        return {
+          external_post_id: item.origin.externalPostId,
+          origin_url: item.origin.url,
+          title: item.title,
+          caption: item.caption,
+          media_kind: item.mediaKind,
+          ingested_at: item.ingestedAt,
+          created_at: item.createdAt,
+        };
+      });
+      const result = await db.rpc("ingest_provider_source_page", {
+        p_workspace_id: input.account.workspaceId,
+        p_connected_account_id: input.account.id,
+        p_provider: input.account.provider,
+        p_items: items,
+        p_next_cursor: input.nextCursor,
+        p_checkpoint_at: input.checkpointAt,
+      });
+      const data = requireDatabaseData(result, "ingest_provider_source_page");
+      const rows = expectArray(data, "provider source ingest result");
+      return {
+        sourceContentIds: rows.map((value) => {
+          if (typeof value === "string") return value as SourceContentId;
+          const row = expectRecord(value, "provider source ingest row");
+          return requiredString(row.source_content_id ?? row.id, "source_content_id") as SourceContentId;
+        }),
+      };
+    },
   };
 
   const assets = {

@@ -1,7 +1,9 @@
 import type { ConnectedAccountId } from "@repurpose/contracts";
 
 import type { JobHandler, JobRequest } from "../runtime/envelope";
+import { retryAfterSecondsFromEnvelope } from "../runtime/retry";
 import type { JobDependencies } from "./ports";
+import { providerErrorEnvelope } from "./provider-errors";
 
 /**
  * Poll the provider's own-media list for a connected account, using the
@@ -9,19 +11,14 @@ import type { JobDependencies } from "./ports";
  * NEXT page here — the drainer re-enqueues if `nextCursor` is set, so a slow
  * account can't starve others in the same worker slot.
  *
- * Real ingest_cursors persistence + upserts arrive with the migration-0002
- * response (`b-migration-0002-oauth-webhooks-outbox.md`). Until then, the job
- * runs in "read-only" mode: it returns items in memory but never writes.
+ * Persistence, cursor advancement, and trigger fan-out cross one atomic repo
+ * boundary. Production fails retryably until its service-role RPC is present.
  */
 export function makeSourceIngestHandler(
   deps: JobDependencies & {
     readCursor(
       connectedAccountId: ConnectedAccountId,
     ): Promise<string | null>;
-    writeCursor(input: {
-      connectedAccountId: ConnectedAccountId;
-      cursor: string | null;
-    }): Promise<void>;
   },
 ): JobHandler<"source.ingest"> {
   return async (req: JobRequest<"source.ingest">) => {
@@ -71,17 +68,66 @@ export function makeSourceIngestHandler(
 
     const cursor = req.payload.cursor ?? (await deps.readCursor(connectedAccountId));
 
-    const page = await provider.listSourceContent(credential, {
-      workspaceId: req.workspaceId,
-      cursor,
-      limit: 25,
-      since: null,
-    });
+    let page;
+    try {
+      page = await provider.listSourceContent(credential, {
+        workspaceId: req.workspaceId,
+        cursor,
+        limit: 25,
+        since: null,
+      });
+    } catch (error) {
+      const envelope = providerErrorEnvelope(error, "provider source ingest failed");
+      return envelope.retryable
+        ? {
+            outcome: "retry" as const,
+            retryAfterSeconds: retryAfterSecondsFromEnvelope(envelope, 60),
+            error: envelope,
+          }
+        : { outcome: "failed" as const, error: envelope };
+    }
 
-    await deps.writeCursor({
-      connectedAccountId,
-      cursor: page.nextCursor,
-    });
+    if (!deps.sources.ingestProviderPage) {
+      return {
+        outcome: "retry" as const,
+        retryAfterSeconds: 60,
+        error: {
+          code: "not_implemented",
+          message: "atomic provider source ingest is unavailable",
+        },
+      };
+    }
+    if (
+      page.items.some(
+        (item) =>
+          item.workspaceId !== req.workspaceId ||
+          item.origin.kind !== "provider" ||
+          item.origin.provider !== account.provider ||
+          item.origin.externalPostId.length === 0,
+      )
+    ) {
+      return {
+        outcome: "failed" as const,
+        error: { code: "validation_failed", message: "provider source page binding mismatch" },
+      };
+    }
+    try {
+      await deps.sources.ingestProviderPage({
+        account,
+        items: page.items,
+        nextCursor: page.nextCursor,
+        checkpointAt: deps.clock().toISOString(),
+      });
+    } catch {
+      return {
+        outcome: "retry" as const,
+        retryAfterSeconds: 60,
+        error: {
+          code: "internal_error",
+          message: "atomic provider source ingest failed",
+        },
+      };
+    }
 
     return { outcome: "succeeded" as const };
   };
